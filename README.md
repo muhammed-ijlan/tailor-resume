@@ -1,36 +1,60 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CV Tailor
 
-## Getting Started
+Paste a job description, get a keyword-optimised copy of your CV, an ATS match
+score, and a cover letter. No account, no credit system, no per-day cap — it
+runs against your own Anthropic API key, so the only limit is your token spend.
 
-First, run the development server:
+## Setup
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. Get a key at <https://console.anthropic.com/settings/keys> (needs a few
+   dollars of credit).
+2. Paste it into `.env.local`:
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+   ```
+   ANTHROPIC_API_KEY=sk-ant-...
+   ```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+3. `npm run dev` and open <http://localhost:3000>.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`.env.local` is gitignored. The key is only ever read server-side in the route
+handler — it is never sent to the browser.
 
-## Learn More
+## How it works
 
-To learn more about Next.js, take a look at the following resources:
+| Piece | Where | Notes |
+| --- | --- | --- |
+| Base resume | `src/lib/baseResume.ts` | First-run seed. After that it lives in `localStorage` and is edited in-app. |
+| ATS scorer | `src/lib/ats.ts` | Pure TypeScript, no model involved. Same resume + same JD always produces the same number. |
+| Tailoring | `src/app/api/tailor/route.ts` | Claude Opus 4.8, adaptive thinking, structured JSON output. |
+| Document template | `src/components/ResumeDocument.tsx` | Authored at 794 × 1123px — A4 at 96dpi — so the preview is the PDF. |
+| Word export | `src/lib/docx.ts` | Single column, no tables or text boxes. |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Why the score is computed locally
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+An LLM asked to grade its own output drifts: the same resume scores 71 one run
+and 78 the next, and you can't tell whether an edit helped. `src/lib/ats.ts`
+extracts weighted keywords from the posting and measures coverage, so the number
+moves only when the resume does. That same keyword list is handed to the model
+in the prompt, so the rewrite and the score aim at one target.
 
-## Deploy on Vercel
+### Anti-fabrication
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+The system prompt forbids inventing employers, titles, dates, degrees, metrics,
+or skills. Reordering, rephrasing, and re-emphasis are allowed; new facts are
+not. If the posting wants something you don't have, it stays off the resume and
+shows up in the **Changes** tab as a gap instead.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Exports
+
+- **PDF** — browser print with an A4 print stylesheet. Text stays selectable, so
+  ATS parsers read it fine.
+- **Word** — generated with `docx`. Deliberately plain: single column, standard
+  headings, no tables.
+
+Every saved version keeps its own resume, cover letter, score and job
+description, so you can re-open and re-export any past tailoring.
+
+## Cost
+
+Roughly 6–10k input and 2–4k output tokens per run. The system prompt is cached,
+so repeat runs are cheaper than the first.

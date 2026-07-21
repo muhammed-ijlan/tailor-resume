@@ -1,0 +1,270 @@
+import {
+  AlignmentType,
+  BorderStyle,
+  Document,
+  HeadingLevel,
+  Packer,
+  Paragraph,
+  TabStopType,
+  TextRun,
+} from "docx";
+import type { Resume } from "./types";
+
+/**
+ * Word export. Deliberately single-column with no tables, no text boxes and no
+ * headers/footers — those are exactly the constructs that make older ATS
+ * parsers drop content.
+ */
+
+const FONT = "Calibri";
+
+/** Split `**bold**` runs into docx TextRuns. */
+function runs(text: string, opts: { size?: number; color?: string } = {}) {
+  const size = opts.size ?? 21; // half-points → 10.5pt
+  return text
+    .split(/(\*\*[^*]+\*\*)/g)
+    .filter((part) => part.length > 0)
+    .map((part) => {
+      const bold = part.startsWith("**") && part.endsWith("**") && part.length > 4;
+      return new TextRun({
+        text: bold ? part.slice(2, -2) : part,
+        bold,
+        font: FONT,
+        size,
+        color: opts.color,
+      });
+    });
+}
+
+function sectionHeading(text: string) {
+  return new Paragraph({
+    heading: HeadingLevel.HEADING_2,
+    spacing: { before: 220, after: 90 },
+    border: {
+      bottom: { style: BorderStyle.SINGLE, size: 6, color: "BFBFBF", space: 2 },
+    },
+    children: [
+      new TextRun({
+        text: text.toUpperCase(),
+        bold: true,
+        font: FONT,
+        size: 21,
+        color: "333333",
+        characterSpacing: 30,
+      }),
+    ],
+  });
+}
+
+/** Role/company on the left, dates/location right-aligned on the same line. */
+function entryHeader(primary: string, secondary: string, meta: string) {
+  return new Paragraph({
+    tabStops: [{ type: TabStopType.RIGHT, position: 9360 }],
+    spacing: { before: 120, after: 0 },
+    children: [
+      new TextRun({ text: primary, bold: true, font: FONT, size: 21 }),
+      ...(secondary
+        ? [new TextRun({ text: `, ${secondary}`, font: FONT, size: 21 })]
+        : []),
+      new TextRun({ text: "\t" + meta, font: FONT, size: 19, color: "595959" }),
+    ],
+  });
+}
+
+function bullet(text: string) {
+  return new Paragraph({
+    bullet: { level: 0 },
+    spacing: { after: 40 },
+    children: runs(text),
+  });
+}
+
+export function buildResumeDocx(resume: Resume): Document {
+  const children: Paragraph[] = [];
+
+  children.push(
+    new Paragraph({
+      spacing: { after: 20 },
+      children: [
+        new TextRun({ text: resume.name, bold: true, font: FONT, size: 32 }),
+      ],
+    }),
+    new Paragraph({
+      spacing: { after: 40 },
+      children: [
+        new TextRun({ text: resume.title, bold: true, font: FONT, size: 22, color: "404040" }),
+      ],
+    }),
+    new Paragraph({
+      spacing: { after: 160 },
+      children: [
+        new TextRun({
+          text: [
+            resume.contact.email,
+            resume.contact.phone,
+            resume.contact.location,
+            ...resume.contact.links.map((l) => `${l.label}: ${l.url}`),
+          ]
+            .filter(Boolean)
+            .join("  |  "),
+          font: FONT,
+          size: 19,
+          color: "595959",
+        }),
+      ],
+    }),
+  );
+
+  if (resume.summary) {
+    children.push(sectionHeading("Professional Summary"));
+    children.push(new Paragraph({ spacing: { after: 80 }, children: runs(resume.summary) }));
+  }
+
+  if (resume.skills.length > 0) {
+    children.push(sectionHeading("Skills"));
+    for (const group of resume.skills) {
+      children.push(
+        new Paragraph({
+          spacing: { after: 40 },
+          children: [
+            new TextRun({ text: `${group.label}: `, bold: true, font: FONT, size: 21 }),
+            ...runs(group.value),
+          ],
+        }),
+      );
+    }
+  }
+
+  if (resume.experience.length > 0) {
+    children.push(sectionHeading("Professional Experience"));
+    for (const entry of resume.experience) {
+      children.push(
+        entryHeader(
+          entry.role,
+          entry.company,
+          [entry.dates, entry.location].filter(Boolean).join(" · "),
+        ),
+      );
+      entry.bullets.forEach((b) => children.push(bullet(b)));
+    }
+  }
+
+  if (resume.projects.length > 0) {
+    children.push(sectionHeading("Projects"));
+    for (const project of resume.projects) {
+      children.push(entryHeader(project.name, "", project.stack ?? ""));
+      project.bullets.forEach((b) => children.push(bullet(b)));
+    }
+  }
+
+  if (resume.education.length > 0) {
+    children.push(sectionHeading("Education"));
+    for (const entry of resume.education) {
+      children.push(
+        entryHeader(
+          entry.degree,
+          entry.institution,
+          [entry.dates, entry.location].filter(Boolean).join(" · "),
+        ),
+      );
+    }
+  }
+
+  if (resume.certifications.length > 0) {
+    children.push(sectionHeading("Certifications"));
+    for (const cert of resume.certifications) {
+      children.push(
+        new Paragraph({
+          spacing: { after: 40 },
+          children: [
+            new TextRun({ text: cert.name, bold: true, font: FONT, size: 21 }),
+            new TextRun({
+              text: [cert.issuer, cert.date].filter(Boolean).join(" · ")
+                ? `, ${[cert.issuer, cert.date].filter(Boolean).join(" · ")}`
+                : "",
+              font: FONT,
+              size: 21,
+            }),
+          ],
+        }),
+      );
+    }
+  }
+
+  return new Document({
+    styles: {
+      default: {
+        document: { run: { font: FONT, size: 21 } },
+      },
+    },
+    sections: [
+      {
+        properties: {
+          page: {
+            // A4 with ~0.6in margins, in twips.
+            size: { width: 11906, height: 16838 },
+            margin: { top: 864, right: 864, bottom: 864, left: 864 },
+          },
+        },
+        children,
+      },
+    ],
+  });
+}
+
+export function buildCoverLetterDocx(resume: Resume, coverLetter: string): Document {
+  const children: Paragraph[] = [
+    new Paragraph({
+      children: [new TextRun({ text: resume.name, bold: true, font: FONT, size: 28 })],
+    }),
+    new Paragraph({
+      spacing: { after: 240 },
+      children: [
+        new TextRun({
+          text: [resume.contact.email, resume.contact.phone, resume.contact.location]
+            .filter(Boolean)
+            .join("  |  "),
+          font: FONT,
+          size: 19,
+          color: "595959",
+        }),
+      ],
+    }),
+    ...coverLetter
+      .split(/\n\s*\n/)
+      .filter((p) => p.trim())
+      .map(
+        (para) =>
+          new Paragraph({
+            spacing: { after: 200 },
+            alignment: AlignmentType.LEFT,
+            children: runs(para.trim()),
+          }),
+      ),
+  ];
+
+  return new Document({
+    styles: { default: { document: { run: { font: FONT, size: 21 } } } },
+    sections: [
+      {
+        properties: {
+          page: {
+            size: { width: 11906, height: 16838 },
+            margin: { top: 1080, right: 1080, bottom: 1080, left: 1080 },
+          },
+        },
+        children,
+      },
+    ],
+  });
+}
+
+export async function downloadDocx(doc: Document, filename: string) {
+  const blob = await Packer.toBlob(doc);
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
