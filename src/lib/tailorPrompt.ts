@@ -7,9 +7,11 @@ import type { Resume } from "./types";
  * Gemini must not quietly change what the model is asked to do.
  */
 
-const stringArray = { type: "array", items: { type: "string" } } as const;
+export const stringArray = { type: "array", items: { type: "string" } } as const;
 
-const RESUME_SCHEMA = {
+/** Exported so resumeParsePrompt.ts can reuse it — one schema for the Resume
+ * shape, whether it's produced by tailoring or by parsing an uploaded file. */
+export const RESUME_SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: [

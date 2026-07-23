@@ -33,11 +33,15 @@ function extractJson(raw: string): string {
   return trimmed;
 }
 
-export async function tailorWithOpenAiCompatible(
-  resume: Resume,
-  jobDescription: string,
+/**
+ * The low-level call every OpenAI-compatible task shares — tailoring and
+ * resume parsing differ only in the system/user content passed in here.
+ */
+async function callOpenAiCompatible(
+  systemPrompt: string,
+  userContent: string,
   config: OpenAiCompatibleConfig,
-): Promise<ProviderResponse> {
+): Promise<string> {
   const response = await fetch(config.baseUrl, {
     method: "POST",
     headers: {
@@ -51,8 +55,8 @@ export async function tailorWithOpenAiCompatible(
       temperature: 0.4,
       response_format: { type: "json_object" },
       messages: [
-        { role: "system", content: `${SYSTEM_PROMPT}\n\n${SCHEMA_INSTRUCTION}` },
-        { role: "user", content: buildUserContent(resume, jobDescription) },
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userContent },
       ],
     }),
   });
@@ -73,6 +77,19 @@ export async function tailorWithOpenAiCompatible(
       `${config.provider} returned no content${reason ? ` (finish_reason: ${reason})` : ""}.`,
     );
   }
+  return content;
+}
+
+export async function tailorWithOpenAiCompatible(
+  resume: Resume,
+  jobDescription: string,
+  config: OpenAiCompatibleConfig,
+): Promise<ProviderResponse> {
+  const content = await callOpenAiCompatible(
+    `${SYSTEM_PROMPT}\n\n${SCHEMA_INSTRUCTION}`,
+    buildUserContent(resume, jobDescription),
+    config,
+  );
 
   let result: TailorResult;
   try {
@@ -84,4 +101,17 @@ export async function tailorWithOpenAiCompatible(
   }
 
   return { result, meta: { provider: config.provider, model: config.model } };
+}
+
+/**
+ * Generic parse entry point — the resume-parse call site JSON.parses the
+ * returned text itself (schema differs from the tailor task's).
+ */
+export async function callOpenAiCompatibleRaw(
+  systemPrompt: string,
+  userContent: string,
+  config: OpenAiCompatibleConfig,
+): Promise<string> {
+  const content = await callOpenAiCompatible(systemPrompt, userContent, config);
+  return extractJson(content);
 }

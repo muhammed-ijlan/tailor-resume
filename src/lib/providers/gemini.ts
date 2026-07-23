@@ -29,20 +29,25 @@ function toGeminiSchema(node: unknown): unknown {
   return node;
 }
 
-export async function tailorWithGemini(
-  resume: Resume,
-  jobDescription: string,
-): Promise<ProviderResponse> {
+/**
+ * The low-level call every Gemini task shares — tailoring and resume parsing
+ * differ only in the prompt/schema/input they pass in here.
+ */
+async function callGemini(
+  systemInstruction: string,
+  input: string,
+  schema: Record<string, unknown>,
+): Promise<{ text: string; model: string }> {
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
   const interaction = await ai.interactions.create({
     model: MODEL,
-    system_instruction: SYSTEM_PROMPT,
-    input: buildUserContent(resume, jobDescription),
+    system_instruction: systemInstruction,
+    input,
     response_format: {
       type: "text",
       mime_type: "application/json",
-      schema: toGeminiSchema(OUTPUT_SCHEMA) as Record<string, unknown>,
+      schema: toGeminiSchema(schema) as Record<string, unknown>,
     },
     generation_config: {
       max_output_tokens: 32000,
@@ -60,8 +65,28 @@ export async function tailorWithGemini(
     );
   }
 
+  return { text, model: MODEL };
+}
+
+export async function tailorWithGemini(
+  resume: Resume,
+  jobDescription: string,
+): Promise<ProviderResponse> {
+  const { text, model } = await callGemini(
+    SYSTEM_PROMPT,
+    buildUserContent(resume, jobDescription),
+    OUTPUT_SCHEMA,
+  );
   return {
     result: JSON.parse(text) as TailorResult,
-    meta: { provider: "gemini", model: MODEL },
+    meta: { provider: "gemini", model },
   };
+}
+
+export async function parseResumeWithGemini(
+  systemPrompt: string,
+  rawText: string,
+  schema: Record<string, unknown>,
+): Promise<{ text: string; model: string }> {
+  return callGemini(systemPrompt, rawText, schema);
 }
