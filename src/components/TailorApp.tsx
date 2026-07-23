@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Sparkles,
   Trash2,
+  Upload,
 } from "lucide-react";
 import CoverLetterDocument from "@/components/CoverLetterDocument";
 import DocPreview from "@/components/DocPreview";
@@ -64,6 +65,16 @@ export default function TailorApp({
   const [editorText, setEditorText] = useState("");
   const [editorError, setEditorError] = useState<string | null>(null);
   const [savingResume, setSavingResume] = useState(false);
+
+  // Import-a-resume-file panel — the primary onboarding path. A successful
+  // parse doesn't save directly; it prefills the JSON editor so the user
+  // reviews the AI's extraction before it becomes their real base resume.
+  const [importOpen, setImportOpen] = useState(false);
+  const [importMode, setImportMode] = useState<"file" | "paste">("file");
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importText, setImportText] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
 
   // Skills the user asserted they have (added from the missing list this session).
   const [addedSkills, setAddedSkills] = useState<string[]>([]);
@@ -238,9 +249,61 @@ export default function TailorApp({
   }, [pendingPrint]);
 
   function openEditor() {
+    setImportOpen(false);
     setEditorText(JSON.stringify(baseResume, null, 2));
     setEditorError(null);
     setEditorOpen(true);
+  }
+
+  function openImport() {
+    setEditorOpen(false);
+    setImportError(null);
+    setImportOpen(true);
+  }
+
+  /**
+   * Parses the uploaded file (or pasted text) into a Resume via the AI, then
+   * hands the result to the SAME review step as manual editing — it prefills
+   * the JSON editor rather than saving directly, so a bad extraction is
+   * something the user catches before it becomes their real base resume.
+   */
+  async function runImport() {
+    setImportError(null);
+
+    if (importMode === "file" && !importFile) {
+      setImportError("Choose a file first.");
+      return;
+    }
+    if (importMode === "paste" && !importText.trim()) {
+      setImportError("Paste your resume text first.");
+      return;
+    }
+
+    setImporting(true);
+    try {
+      const form = new FormData();
+      if (importMode === "file" && importFile) form.append("file", importFile);
+      if (importMode === "paste") form.append("text", importText);
+      if (selectedProvider) form.append("provider", selectedProvider);
+
+      const response = await fetch("/api/resume/parse", {
+        method: "POST",
+        body: form,
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Couldn't parse that resume.");
+
+      setEditorText(JSON.stringify(data.resume, null, 2));
+      setEditorError(null);
+      setEditorOpen(true);
+      setImportOpen(false);
+      setImportFile(null);
+      setImportText("");
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setImporting(false);
+    }
   }
 
   async function saveEditor() {
@@ -443,15 +506,92 @@ export default function TailorApp({
             <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-text">Base resume</h2>
-                <button
-                  onClick={editorOpen ? () => setEditorOpen(false) : openEditor}
-                  className="flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                >
-                  <Pencil className="h-3.5 w-3.5" aria-hidden />
-                  {editorOpen ? "Cancel" : "Edit"}
-                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={importOpen ? () => setImportOpen(false) : openImport}
+                    className="flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                  >
+                    <Upload className="h-3.5 w-3.5" aria-hidden />
+                    {importOpen ? "Cancel" : "Import"}
+                  </button>
+                  <button
+                    onClick={editorOpen ? () => setEditorOpen(false) : openEditor}
+                    className="flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden />
+                    {editorOpen ? "Cancel" : "Edit"}
+                  </button>
+                </div>
               </div>
-              {editorOpen ? (
+
+              {importOpen ? (
+                <div className="mt-3 space-y-3">
+                  <div className="flex gap-1 rounded-lg bg-surface-muted p-1">
+                    <button
+                      onClick={() => setImportMode("file")}
+                      className={`flex-1 rounded-md py-1.5 text-xs font-medium transition ${
+                        importMode === "file"
+                          ? "bg-surface text-primary shadow-sm"
+                          : "text-text-muted"
+                      }`}
+                    >
+                      Upload file
+                    </button>
+                    <button
+                      onClick={() => setImportMode("paste")}
+                      className={`flex-1 rounded-md py-1.5 text-xs font-medium transition ${
+                        importMode === "paste"
+                          ? "bg-surface text-primary shadow-sm"
+                          : "text-text-muted"
+                      }`}
+                    >
+                      Paste text
+                    </button>
+                  </div>
+
+                  {importMode === "file" ? (
+                    <div>
+                      <input
+                        type="file"
+                        accept=".pdf,.docx,.txt,.md"
+                        onChange={(e) => setImportFile(e.target.files?.[0] ?? null)}
+                        className="block w-full text-xs text-text-muted file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-lg file:border-0 file:bg-primary-soft file:px-3 file:py-2 file:text-xs file:font-semibold file:text-primary hover:file:bg-primary/20"
+                      />
+                      <p className="mt-1.5 text-[11px] text-text-muted">
+                        PDF or Word (.docx), up to 8MB.
+                      </p>
+                    </div>
+                  ) : (
+                    <textarea
+                      value={importText}
+                      onChange={(e) => setImportText(e.target.value)}
+                      placeholder="Paste your resume text here…"
+                      className="h-40 w-full resize-y rounded-lg border border-border bg-surface-muted p-3 text-base text-text outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 sm:text-xs"
+                    />
+                  )}
+
+                  {importError && <p className="text-xs text-rose-600">{importError}</p>}
+
+                  <button
+                    onClick={runImport}
+                    disabled={importing}
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white transition enabled:hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40 sm:py-2"
+                  >
+                    {importing ? (
+                      <>
+                        <RefreshCw className="h-4 w-4 animate-spin" aria-hidden />
+                        Reading your resume…
+                      </>
+                    ) : (
+                      "Parse & review"
+                    )}
+                  </button>
+                  <p className="text-[11px] text-text-muted">
+                    This fills in the editor below for you to review — nothing is
+                    saved until you click Save.
+                  </p>
+                </div>
+              ) : editorOpen ? (
                 <div className="mt-3 space-y-2">
                   <textarea
                     value={editorText}
@@ -470,11 +610,23 @@ export default function TailorApp({
                   </button>
                 </div>
               ) : baseResume.experience.length === 0 && baseResume.skills.length === 0 ? (
-                <p className="mt-1.5 text-xs text-text-muted">
-                  Your resume is empty. Click{" "}
-                  <span className="font-medium text-text">Edit</span> to fill in
-                  your experience, skills, and education before tailoring.
-                </p>
+                <div className="mt-3 rounded-lg border border-dashed border-border-strong p-4 text-center">
+                  <p className="text-xs text-text-muted">
+                    Your resume is empty. Upload your CV and we&apos;ll fill this in
+                    for you.
+                  </p>
+                  <button
+                    onClick={openImport}
+                    className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-semibold text-white transition hover:bg-primary-hover sm:min-h-0 sm:py-2"
+                  >
+                    <Upload className="h-4 w-4" aria-hidden />
+                    Import resume
+                  </button>
+                  <p className="mt-2 text-[11px] text-text-muted">
+                    or click <span className="font-medium text-text">Edit</span>{" "}
+                    above to write it by hand
+                  </p>
+                </div>
               ) : (
                 <p className="mt-1.5 text-xs text-text-muted">
                   {baseResume.name} · {baseResume.experience.length} roles ·{" "}
