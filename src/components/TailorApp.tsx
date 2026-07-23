@@ -1,8 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import {
+  Copy,
+  FileDown,
+  FileText,
+  Gauge,
+  ListChecks,
+  Mail,
+  Pencil,
+  Printer,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import CoverLetterDocument from "@/components/CoverLetterDocument";
 import DocPreview from "@/components/DocPreview";
+import ProviderSelect from "@/components/ProviderSelect";
 import ResumeDocument from "@/components/ResumeDocument";
 import ScorePanel from "@/components/ScorePanel";
 import { resumeToPlainText, scoreResume } from "@/lib/ats";
@@ -13,7 +27,7 @@ import {
   saveBaseResume,
   saveVersions,
 } from "@/lib/storage";
-import type { Resume, TailoredVersion } from "@/lib/types";
+import type { ProviderInfo, Resume, TailoredVersion } from "@/lib/types";
 
 type Tab = "resume" | "cover" | "score" | "changes";
 type PrintTarget = "resume" | "cover";
@@ -34,7 +48,11 @@ export default function TailorApp() {
 
   const [jobDescription, setJobDescription] = useState("");
   const [loading, setLoading] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [providers, setProviders] = useState<ProviderInfo[]>([]);
+  const [selectedProvider, setSelectedProvider] = useState<string>("");
 
   const [tab, setTab] = useState<Tab>("resume");
   const [printTarget, setPrintTarget] = useState<PrintTarget>("resume");
@@ -43,6 +61,18 @@ export default function TailorApp() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorText, setEditorText] = useState("");
   const [editorError, setEditorError] = useState<string | null>(null);
+
+  // Ask the server which backends have keys, so the picker only offers ones
+  // that will actually run.
+  useEffect(() => {
+    fetch("/api/tailor")
+      .then((r) => r.json())
+      .then((data: { providers: ProviderInfo[]; default: string | null }) => {
+        setProviders(data.providers ?? []);
+        if (data.default) setSelectedProvider(data.default);
+      })
+      .catch(() => setProviders([]));
+  }, []);
 
   const active = useMemo(
     () => versions.find((v) => v.id === activeId) ?? null,
@@ -57,16 +87,24 @@ export default function TailorApp() {
     return scoreResume(baseResume, active.jobDescription);
   }, [active, baseResume]);
 
-  async function handleGenerate() {
-    if (!jobDescription.trim()) return;
-    setLoading(true);
+  const availableProviders = providers.filter((p) => p.available);
+
+  /** Shared by Generate and Regenerate — one code path, two entry points. */
+  async function runTailor(jd: string, providerId: string, mode: "new" | "regen") {
+    if (!jd.trim()) return;
+    if (mode === "regen") setRegenerating(true);
+    else setLoading(true);
     setError(null);
 
     try {
       const response = await fetch("/api/tailor", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ resume: baseResume, jobDescription }),
+        body: JSON.stringify({
+          resume: baseResume,
+          jobDescription: jd,
+          provider: providerId || undefined,
+        }),
       });
 
       const data = await response.json();
@@ -77,13 +115,14 @@ export default function TailorApp() {
         jobTitle: data.jobTitle || "Untitled role",
         company: data.company || "",
         createdAt: new Date().toISOString(),
-        jobDescription,
+        jobDescription: jd,
         resume: data.resume,
         coverLetter: data.coverLetter,
         // Scored locally with the same deterministic function the model was
         // briefed against — the number never depends on the model's opinion.
-        score: scoreResume(data.resume, jobDescription),
+        score: scoreResume(data.resume, jd),
         changeLog: data.changeLog ?? [],
+        meta: data.meta,
       };
 
       const next = [version, ...versions];
@@ -95,6 +134,7 @@ export default function TailorApp() {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setLoading(false);
+      setRegenerating(false);
     }
   }
 
@@ -119,8 +159,8 @@ export default function TailorApp() {
     if (!pendingPrint) return;
     const previousTitle = document.title;
     document.title = pendingPrint;
-    // setTimeout rather than rAF: rAF is throttled in a backgrounded tab, and
-    // a print that silently never fires is worse than one frame of latency.
+    // setTimeout rather than rAF: rAF is throttled in a backgrounded tab, and a
+    // print that silently never fires is worse than one frame of latency.
     const timer = window.setTimeout(() => {
       window.print();
       document.title = previousTitle;
@@ -150,72 +190,114 @@ export default function TailorApp() {
     }
   }
 
-  const tabs: [Tab, string][] = [
-    ["resume", "Resume"],
-    ["cover", "Cover letter"],
-    ["score", "ATS score"],
-    ["changes", "Changes"],
+  const tabs: { id: Tab; label: string; icon: typeof FileText }[] = [
+    { id: "resume", label: "Resume", icon: FileText },
+    { id: "cover", label: "Cover letter", icon: Mail },
+    { id: "score", label: "ATS score", icon: Gauge },
+    { id: "changes", label: "Changes", icon: ListChecks },
   ];
+
+  const selectedLabel =
+    availableProviders.find((p) => p.id === selectedProvider)?.label ?? "AI";
 
   return (
     <>
-      <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 lg:px-8">
-        <header className="mb-6 flex flex-wrap items-baseline justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">
-              Tailor for{" "}
-              <span className="bg-gradient-to-r from-violet-600 to-fuchsia-500 bg-clip-text text-transparent">
-                Job
-              </span>
-            </h1>
-            <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
-              Paste a job description and get a keyword-optimised copy of your
-              resume with a deterministic ATS match score.
-            </p>
+      {/* ---------- Sticky header ---------- */}
+      <header className="sticky top-0 z-20 border-b border-border bg-surface/85 backdrop-blur">
+        <div className="mx-auto flex w-full max-w-[1600px] items-center justify-between gap-3 px-4 py-3 lg:px-8">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-white">
+              <Sparkles className="h-4 w-4" aria-hidden />
+            </span>
+            <div className="leading-tight">
+              <p className="text-sm font-semibold text-text">CV Tailor</p>
+              <p className="text-xs text-text-muted">ATS resume optimiser</p>
+            </div>
           </div>
-          <p className="rounded-full bg-neutral-100 px-3 py-1 text-xs text-neutral-600 dark:bg-neutral-900 dark:text-neutral-400">
-            Unlimited · runs on your own Claude API key
-          </p>
-        </header>
+          <span className="hidden rounded-full border border-border bg-surface-muted px-3 py-1 text-xs text-text-muted sm:inline">
+            Unlimited · runs on your own AI key
+          </span>
+        </div>
+      </header>
 
-        <div className="grid gap-6 lg:grid-cols-[420px_minmax(0,1fr)]">
+      <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 lg:px-8">
+        <div className="grid gap-6 lg:grid-cols-[400px_minmax(0,1fr)]">
           {/* ---------- Controls ---------- */}
-          <div className="space-y-5">
-            <section className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
-              <label htmlFor="jd" className="text-sm font-semibold">
-                Job Description
+          <div className="space-y-4">
+            <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
+              <h2 className="text-sm font-semibold text-text">Tailor to a job</h2>
+              <p className="mt-0.5 text-xs text-text-muted">
+                Paste the posting; the exact keywords are what ATS filters on.
+              </p>
+
+              <label
+                htmlFor="provider"
+                className="mt-4 block text-xs font-medium text-text-muted"
+              >
+                AI model
+              </label>
+              <ProviderSelect
+                id="provider"
+                providers={availableProviders}
+                value={selectedProvider}
+                onChange={setSelectedProvider}
+                className="mt-1.5"
+              />
+
+              <label
+                htmlFor="jd"
+                className="mt-4 block text-xs font-medium text-text-muted"
+              >
+                Job description
               </label>
               <textarea
                 id="jd"
                 value={jobDescription}
                 onChange={(e) => setJobDescription(e.target.value)}
                 placeholder="Paste the full job description from LinkedIn, Indeed, or any job portal…"
-                className="mt-2 h-56 w-full resize-y rounded-lg border border-neutral-300 bg-transparent p-3 text-sm outline-none focus:border-violet-500 dark:border-neutral-700"
+                className="mt-1.5 h-52 w-full resize-y rounded-lg border border-border bg-surface p-3 text-sm text-text outline-none transition placeholder:text-slate-400 focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
-              <p className="mt-2 text-xs text-neutral-500">
-                Paste the complete posting. Exact keywords matter for ATS
-                matching.
-              </p>
+
               <button
-                onClick={handleGenerate}
-                disabled={loading || !jobDescription.trim()}
-                className="mt-3 w-full rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white transition enabled:hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-40"
+                onClick={() => runTailor(jobDescription, selectedProvider, "new")}
+                disabled={loading || !jobDescription.trim() || availableProviders.length === 0}
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition enabled:hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {loading ? "Tailoring…" : "Generate Tailored Resume"}
+                {loading ? (
+                  <>
+                    <RefreshCw className="h-4 w-4 animate-spin" aria-hidden />
+                    Tailoring…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" aria-hidden />
+                    Generate tailored resume
+                  </>
+                )}
               </button>
+
+              {availableProviders.length === 0 && (
+                <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800 ring-1 ring-amber-200">
+                  No AI key configured. Add a free key (Gemini, Groq, or
+                  OpenRouter) to <code className="font-mono">.env.local</code> and
+                  restart the dev server.
+                </p>
+              )}
               {error && (
-                <p className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+                <p className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700 ring-1 ring-rose-200">
                   {error}
                 </p>
               )}
             </section>
 
-            <section className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
+            <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Saved Tailored Versions</h2>
-                <span className="text-xs text-neutral-500">{versions.length}</span>
+                <h2 className="text-sm font-semibold text-text">Saved versions</h2>
+                <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs text-text-muted">
+                  {versions.length}
+                </span>
               </div>
-              <ul className="mt-3 space-y-1.5">
+              <ul className="mt-3 space-y-1">
                 <li>
                   <button
                     onClick={() => {
@@ -224,57 +306,71 @@ export default function TailorApp() {
                     }}
                     className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition ${
                       activeId === null
-                        ? "bg-violet-50 text-violet-800 ring-1 ring-violet-200 dark:bg-violet-950/40 dark:text-violet-200 dark:ring-violet-900"
-                        : "hover:bg-neutral-100 dark:hover:bg-neutral-900"
+                        ? "bg-primary-soft text-primary ring-1 ring-primary/20"
+                        : "text-text hover:bg-surface-muted"
                     }`}
                   >
-                    <span className="font-medium">Base Resume</span>
-                    <span className="text-xs text-neutral-500">original</span>
+                    <span className="font-medium">Base resume</span>
+                    <span className="text-xs text-text-muted">original</span>
                   </button>
                 </li>
                 {versions.map((version) => (
                   <li key={version.id} className="group flex items-center gap-1">
                     <button
                       onClick={() => setActiveId(version.id)}
-                      className={`flex-1 rounded-lg px-3 py-2 text-left text-sm transition ${
+                      className={`min-w-0 flex-1 rounded-lg px-3 py-2 text-left text-sm transition ${
                         activeId === version.id
-                          ? "bg-violet-50 text-violet-800 ring-1 ring-violet-200 dark:bg-violet-950/40 dark:text-violet-200 dark:ring-violet-900"
-                          : "hover:bg-neutral-100 dark:hover:bg-neutral-900"
+                          ? "bg-primary-soft text-primary ring-1 ring-primary/20"
+                          : "text-text hover:bg-surface-muted"
                       }`}
                     >
-                      <span className="block font-medium">
+                      <span className="block truncate font-medium">
                         {version.jobTitle}
                         {version.company ? `, ${version.company}` : ""}
                       </span>
-                      <span className="text-xs text-neutral-500">
-                        Score {version.score.total}/100 ·{" "}
-                        {new Date(version.createdAt).toLocaleDateString()}
+                      <span className="mt-0.5 flex items-center gap-1.5 text-xs text-text-muted">
+                        <span
+                          className={`inline-flex items-center rounded px-1.5 py-0.5 font-semibold tabular-nums ${
+                            version.score.total >= 80
+                              ? "bg-green-50 text-green-700"
+                              : version.score.total >= 60
+                                ? "bg-amber-50 text-amber-700"
+                                : "bg-rose-50 text-rose-700"
+                          }`}
+                        >
+                          {version.score.total}
+                        </span>
+                        <span className="truncate">
+                          {version.meta?.provider ?? "ai"} ·{" "}
+                          {new Date(version.createdAt).toLocaleDateString()}
+                        </span>
                       </span>
                     </button>
                     <button
                       onClick={() => deleteVersion(version.id)}
                       aria-label={`Delete ${version.jobTitle}`}
-                      className="rounded-lg px-2 py-2 text-xs text-neutral-400 opacity-0 transition hover:text-rose-600 focus:opacity-100 group-hover:opacity-100"
+                      className="rounded-lg p-2 text-slate-400 opacity-0 transition hover:bg-rose-50 hover:text-rose-600 focus:opacity-100 group-hover:opacity-100"
                     >
-                      ✕
+                      <Trash2 className="h-4 w-4" aria-hidden />
                     </button>
                   </li>
                 ))}
                 {versions.length === 0 && (
-                  <li className="px-3 py-2 text-sm text-neutral-500">
+                  <li className="px-3 py-6 text-center text-sm text-text-muted">
                     No tailored versions yet.
                   </li>
                 )}
               </ul>
             </section>
 
-            <section className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
+            <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Base Resume</h2>
+                <h2 className="text-sm font-semibold text-text">Base resume</h2>
                 <button
                   onClick={editorOpen ? () => setEditorOpen(false) : openEditor}
-                  className="text-xs font-medium text-violet-600 hover:underline"
+                  className="flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                 >
+                  <Pencil className="h-3.5 w-3.5" aria-hidden />
                   {editorOpen ? "Cancel" : "Edit"}
                 </button>
               </div>
@@ -284,23 +380,23 @@ export default function TailorApp() {
                     value={editorText}
                     onChange={(e) => setEditorText(e.target.value)}
                     spellCheck={false}
-                    className="h-80 w-full resize-y rounded-lg border border-neutral-300 bg-transparent p-3 font-mono text-xs outline-none focus:border-violet-500 dark:border-neutral-700"
+                    className="h-80 w-full resize-y rounded-lg border border-border bg-surface-muted p-3 font-mono text-xs text-text outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
                   {editorError && (
                     <p className="text-xs text-rose-600">{editorError}</p>
                   )}
                   <button
                     onClick={saveEditor}
-                    className="w-full rounded-lg bg-neutral-900 px-4 py-2 text-sm font-semibold text-white dark:bg-white dark:text-neutral-900"
+                    className="w-full rounded-lg bg-text px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
                   >
                     Save base resume
                   </button>
                 </div>
               ) : (
-                <p className="mt-2 text-xs text-neutral-500">
+                <p className="mt-1.5 text-xs text-text-muted">
                   {baseResume.name} · {baseResume.experience.length} roles ·{" "}
-                  {baseResume.skills.length} skill groups. Stored in your
-                  browser; only sent out as part of a tailor request.
+                  {baseResume.skills.length} skill groups. Stored in your browser;
+                  only sent out as part of a tailor request.
                 </p>
               )}
             </section>
@@ -309,19 +405,20 @@ export default function TailorApp() {
           {/* ---------- Preview ---------- */}
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex gap-1 rounded-lg bg-neutral-100 p-1 dark:bg-neutral-900">
-                {tabs.map(([value, label]) => (
+              <div className="flex gap-1 rounded-lg border border-border bg-surface p-1 shadow-sm">
+                {tabs.map(({ id, label, icon: Icon }) => (
                   <button
-                    key={value}
-                    onClick={() => setTab(value)}
-                    disabled={!active && value !== "resume"}
-                    className={`rounded-md px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                      tab === value
-                        ? "bg-white shadow-sm dark:bg-neutral-800"
-                        : "hover:text-violet-600"
+                    key={id}
+                    onClick={() => setTab(id)}
+                    disabled={!active && id !== "resume"}
+                    className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                      tab === id
+                        ? "bg-primary-soft text-primary"
+                        : "text-text-muted hover:text-text"
                     }`}
                   >
-                    {label}
+                    <Icon className="h-4 w-4" aria-hidden />
+                    <span className="hidden sm:inline">{label}</span>
                   </button>
                 ))}
               </div>
@@ -329,9 +426,10 @@ export default function TailorApp() {
               <div className="flex flex-wrap gap-2">
                 <button
                   onClick={() => startPrint(tab === "cover" ? "cover" : "resume")}
-                  className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium transition hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-900"
+                  className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text shadow-sm transition hover:bg-surface-muted"
                 >
-                  Download PDF
+                  <Printer className="h-4 w-4" aria-hidden />
+                  <span className="hidden sm:inline">PDF</span>
                 </button>
                 <button
                   onClick={() =>
@@ -344,9 +442,10 @@ export default function TailorApp() {
                       }.docx`,
                     )
                   }
-                  className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium transition hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-900"
+                  className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text shadow-sm transition hover:bg-surface-muted"
                 >
-                  Download Word
+                  <FileDown className="h-4 w-4" aria-hidden />
+                  <span className="hidden sm:inline">Word</span>
                 </button>
                 <button
                   onClick={() =>
@@ -356,12 +455,50 @@ export default function TailorApp() {
                         : resumeToPlainText(shownResume),
                     )
                   }
-                  className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium transition hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-900"
+                  className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text shadow-sm transition hover:bg-surface-muted"
                 >
-                  Copy text
+                  <Copy className="h-4 w-4" aria-hidden />
+                  <span className="hidden sm:inline">Copy</span>
                 </button>
               </div>
             </div>
+
+            {/* Provenance + regenerate — the answer to "AI isn't perfect": re-run
+                the same posting on a different model and compare the scores. */}
+            {active && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 shadow-sm">
+                <p className="text-xs text-text-muted">
+                  Generated by{" "}
+                  <span className="font-medium text-text">
+                    {active.meta?.provider ?? "ai"}
+                  </span>
+                  {active.meta?.model ? (
+                    <span className="font-mono"> · {active.meta.model}</span>
+                  ) : null}
+                </p>
+                <div className="flex items-center gap-2">
+                  <ProviderSelect
+                    providers={availableProviders}
+                    value={selectedProvider}
+                    onChange={setSelectedProvider}
+                    compact
+                  />
+                  <button
+                    onClick={() =>
+                      runTailor(active.jobDescription, selectedProvider, "regen")
+                    }
+                    disabled={regenerating || availableProviders.length === 0}
+                    className="flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary-soft px-3 py-1.5 text-sm font-medium text-primary transition hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <RefreshCw
+                      className={`h-4 w-4 ${regenerating ? "animate-spin" : ""}`}
+                      aria-hidden
+                    />
+                    {regenerating ? "Working…" : `Regenerate with ${selectedLabel}`}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {tab === "resume" && (
               <DocPreview>
@@ -379,22 +516,25 @@ export default function TailorApp() {
             )}
 
             {tab === "score" && active && (
-              <div className="rounded-xl border border-neutral-200 p-5 dark:border-neutral-800">
+              <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
                 <ScorePanel score={active.score} before={baseScore} />
               </div>
             )}
 
             {tab === "changes" && active && (
-              <div className="rounded-xl border border-neutral-200 p-5 dark:border-neutral-800">
-                <h3 className="mb-3 text-sm font-semibold">
+              <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
+                <h3 className="mb-3 text-sm font-semibold text-text">
                   What changed vs your base resume
                 </h3>
                 {active.changeLog.length === 0 ? (
-                  <p className="text-sm text-neutral-500">No changes reported.</p>
+                  <p className="text-sm text-text-muted">No changes reported.</p>
                 ) : (
-                  <ul className="list-disc space-y-2 pl-5 text-sm text-neutral-700 dark:text-neutral-300">
+                  <ul className="space-y-2">
                     {active.changeLog.map((line, i) => (
-                      <li key={i}>{line}</li>
+                      <li key={i} className="flex gap-2.5 text-sm text-text">
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                        {line}
+                      </li>
                     ))}
                   </ul>
                 )}

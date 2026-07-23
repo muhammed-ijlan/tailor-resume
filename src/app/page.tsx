@@ -8,7 +8,7 @@ import dynamic from "next/dynamic";
 const TailorApp = dynamic(() => import("@/components/TailorApp"), {
   ssr: false,
   loading: () => (
-    <main className="flex flex-1 items-center justify-center text-sm text-neutral-500">
+    <main className="flex flex-1 items-center justify-center text-sm text-text-muted">
       Loading…
     </main>
   ),

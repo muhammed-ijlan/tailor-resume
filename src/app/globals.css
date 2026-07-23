@@ -1,35 +1,65 @@
 @import "tailwindcss";
 
+/*
+ * Light theme only, by request. Semantic tokens drive the app chrome so colours
+ * live in one place; the printed CV document keeps its own fixed white styling
+ * further down (it must look identical regardless of anything here).
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #f6f7f9; /* page */
+  --surface: #ffffff; /* cards */
+  --surface-muted: #f1f5f9; /* insets, tab track */
+  --border: #e2e8f0; /* slate-200 */
+  --border-strong: #cbd5e1; /* slate-300 */
+  --text: #0f172a; /* slate-900 */
+  --text-muted: #64748b; /* slate-500 */
+  --primary: #4f46e5; /* indigo-600 */
+  --primary-hover: #4338ca; /* indigo-700 */
+  --primary-soft: #eef2ff; /* indigo-50 */
+  --primary-ring: #6366f1; /* indigo-500 */
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
   --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  /* Force light rendering of form controls etc. regardless of OS theme. */
+  color-scheme: light;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--bg);
+  color: var(--text);
   font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Honour reduced-motion for everything that animates. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /*
  * The resume document is authored at exactly 794px — A4 width at 96dpi — so
- * what you see on screen is what lands in the PDF. On narrow viewports we
- * scale the whole thing down rather than reflowing it, because reflowing would
- * change the page breaks.
+ * what you see on screen is what lands in the PDF. On narrow columns we scale
+ * the whole thing down rather than reflowing it, because reflowing would move
+ * the page breaks.
  */
 .doc-scaler {
   transform: scale(var(--doc-scale, 1));
@@ -42,8 +72,8 @@ body {
     to bottom,
     transparent 0,
     transparent 1122px,
-    rgba(0, 0, 0, 0.18) 1122px,
-    rgba(0, 0, 0, 0.18) 1123px
+    rgba(15, 23, 42, 0.14) 1122px,
+    rgba(15, 23, 42, 0.14) 1123px
   );
 }
 

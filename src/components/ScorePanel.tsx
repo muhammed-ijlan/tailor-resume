@@ -1,36 +1,25 @@
 "use client";
 
+import { ArrowRight, CircleCheck, CircleDashed, TriangleAlert } from "lucide-react";
 import type { AtsScore } from "@/lib/types";
 
-function bandColor(score: number) {
-  if (score >= 80) return "text-emerald-600";
-  if (score >= 60) return "text-amber-600";
-  return "text-rose-600";
-}
-
-function bandLabel(score: number) {
-  if (score >= 80) return "Strong match";
-  if (score >= 60) return "Decent match";
-  if (score >= 40) return "Weak match";
-  return "Poor match";
+function band(score: number) {
+  if (score >= 80) return { color: "#16a34a", label: "Strong match" }; // green-600
+  if (score >= 60) return { color: "#d97706", label: "Decent match" }; // amber-600
+  if (score >= 40) return { color: "#e11d48", label: "Weak match" }; // rose-600
+  return { color: "#dc2626", label: "Poor match" }; // red-600
 }
 
 function Ring({ score }: { score: number }) {
   const radius = 46;
   const circumference = 2 * Math.PI * radius;
   const dash = (score / 100) * circumference;
+  const { color } = band(score);
 
   return (
     <div className="relative h-28 w-28 shrink-0">
       <svg viewBox="0 0 110 110" className="h-full w-full -rotate-90">
-        <circle
-          cx="55"
-          cy="55"
-          r={radius}
-          fill="none"
-          strokeWidth="9"
-          className="stroke-neutral-200 dark:stroke-neutral-800"
-        />
+        <circle cx="55" cy="55" r={radius} fill="none" strokeWidth="9" stroke="#e2e8f0" />
         <circle
           cx="55"
           cy="55"
@@ -39,15 +28,15 @@ function Ring({ score }: { score: number }) {
           strokeWidth="9"
           strokeLinecap="round"
           strokeDasharray={`${dash} ${circumference}`}
-          className={bandColor(score)}
-          stroke="currentColor"
+          stroke={color}
+          style={{ transition: "stroke-dasharray 400ms ease-out" }}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className={`text-2xl font-bold tabular-nums ${bandColor(score)}`}>
+        <span className="text-2xl font-bold tabular-nums" style={{ color }}>
           {score}
         </span>
-        <span className="text-[10px] uppercase tracking-wider text-neutral-500">
+        <span className="text-[10px] font-medium uppercase tracking-wider text-text-muted">
           / 100
         </span>
       </div>
@@ -60,41 +49,45 @@ export default function ScorePanel({
   before,
 }: {
   score: AtsScore;
-  /** Base-resume score for the same JD, so the delta is visible. */
+  /** Base-resume score for the same JD, so the improvement is visible. */
   before?: AtsScore;
 }) {
   const delta = before ? score.total - before.total : null;
+  const { label } = band(score.total);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="flex items-center gap-5">
         <Ring score={score.total} />
-        <div className="space-y-1">
-          <p className="text-sm font-semibold">{bandLabel(score.total)}</p>
+        <div className="space-y-1.5">
+          <p className="text-base font-semibold text-text">{label}</p>
           {delta !== null && (
-            <p className="text-sm text-neutral-600 dark:text-neutral-400">
-              Base resume scored{" "}
-              <span className="font-semibold tabular-nums">{before!.total}</span>{" "}
-              {delta >= 0 ? (
-                <span className="font-semibold text-emerald-600">
-                  ({delta >= 0 ? "+" : ""}
-                  {delta})
-                </span>
-              ) : (
-                <span className="font-semibold text-rose-600">({delta})</span>
-              )}
+            <p className="flex items-center gap-1.5 text-sm text-text-muted">
+              <span className="tabular-nums">Base {before!.total}</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+              <span className="tabular-nums font-semibold text-text">{score.total}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
+                  delta >= 0
+                    ? "bg-green-50 text-green-700"
+                    : "bg-rose-50 text-rose-700"
+                }`}
+              >
+                {delta >= 0 ? "+" : ""}
+                {delta}
+              </span>
             </p>
           )}
-          <dl className="flex gap-4 pt-1 text-xs text-neutral-500">
+          <dl className="flex gap-5 pt-1">
             <div>
-              <dt className="uppercase tracking-wider">Keywords</dt>
-              <dd className="text-sm font-semibold tabular-nums text-neutral-800 dark:text-neutral-200">
+              <dt className="text-xs uppercase tracking-wider text-text-muted">Keywords</dt>
+              <dd className="text-sm font-semibold tabular-nums text-text">
                 {score.keywordScore}%
               </dd>
             </div>
             <div>
-              <dt className="uppercase tracking-wider">Structure</dt>
-              <dd className="text-sm font-semibold tabular-nums text-neutral-800 dark:text-neutral-200">
+              <dt className="text-xs uppercase tracking-wider text-text-muted">Structure</dt>
+              <dd className="text-sm font-semibold tabular-nums text-text">
                 {score.structureScore}%
               </dd>
             </div>
@@ -102,59 +95,67 @@ export default function ScorePanel({
         </div>
       </div>
 
-      <div>
-        <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-neutral-500">
+      <section>
+        <h4 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-text-muted">
+          <CircleCheck className="h-4 w-4 text-green-600" aria-hidden />
           Matched ({score.matched.length})
         </h4>
         <div className="flex flex-wrap gap-1.5">
-          {score.matched.length === 0 && (
-            <p className="text-sm text-neutral-500">Nothing matched yet.</p>
+          {score.matched.length === 0 ? (
+            <p className="text-sm text-text-muted">Nothing matched yet.</p>
+          ) : (
+            score.matched.map((k) => (
+              <span
+                key={k}
+                className="rounded-full bg-green-50 px-2.5 py-1 text-xs font-medium text-green-700 ring-1 ring-green-200"
+              >
+                {k}
+              </span>
+            ))
           )}
-          {score.matched.map((k) => (
-            <span
-              key={k}
-              className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-900"
-            >
-              {k}
-            </span>
-          ))}
         </div>
-      </div>
+      </section>
 
-      <div>
-        <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-neutral-500">
+      <section>
+        <h4 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-text-muted">
+          <CircleDashed className="h-4 w-4 text-slate-400" aria-hidden />
           Missing ({score.missing.length})
         </h4>
-        <p className="mb-2 text-xs text-neutral-500">
-          These appear in the posting but not in your resume. Only add the ones
-          you can genuinely back up.
+        <p className="mb-2 text-xs text-text-muted">
+          In the posting but not your resume. Add only the ones you can genuinely
+          back up.
         </p>
         <div className="flex flex-wrap gap-1.5">
-          {score.missing.length === 0 && (
-            <p className="text-sm text-neutral-500">Full coverage.</p>
+          {score.missing.length === 0 ? (
+            <p className="text-sm text-text-muted">Full coverage.</p>
+          ) : (
+            score.missing.map((k) => (
+              <span
+                key={k}
+                className="rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-text-muted ring-1 ring-border"
+              >
+                {k}
+              </span>
+            ))
           )}
-          {score.missing.map((k) => (
-            <span
-              key={k}
-              className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs text-neutral-600 ring-1 ring-neutral-200 dark:bg-neutral-900 dark:text-neutral-400 dark:ring-neutral-800"
-            >
-              {k}
-            </span>
-          ))}
         </div>
-      </div>
+      </section>
 
       {score.notes.length > 0 && (
-        <div>
-          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-neutral-500">
+        <section>
+          <h4 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-text-muted">
+            <TriangleAlert className="h-4 w-4 text-amber-500" aria-hidden />
             Structure notes
           </h4>
-          <ul className="list-disc space-y-1 pl-5 text-sm text-neutral-600 dark:text-neutral-400">
+          <ul className="space-y-1.5">
             {score.notes.map((note) => (
-              <li key={note}>{note}</li>
+              <li key={note} className="flex gap-2 text-sm text-text-muted">
+                <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-slate-300" />
+                {note}
+              </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
     </div>
   );

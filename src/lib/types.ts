@@ -77,6 +77,17 @@ export type TailoredVersion = {
   score: AtsScore;
   /** What the model changed, for the diff panel */
   changeLog: string[];
+  /** Which AI backend produced this version — shown so runs are comparable */
+  meta?: { provider: string; model: string };
+};
+
+export type ProviderInfo = {
+  id: string;
+  label: string;
+  model: string;
+  free: boolean;
+  available: boolean;
+  keyHint: string;
 };
 
 export type KeywordHit = {

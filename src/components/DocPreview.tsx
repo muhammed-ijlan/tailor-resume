@@ -65,14 +65,16 @@ export default function DocPreview({
         >
           <div
             ref={docRef}
-            className={`shadow-lg ring-1 ring-black/10 ${showGuides ? "page-guides" : ""}`}
+            className={`shadow-[0_1px_3px_rgba(15,23,42,0.1),0_8px_24px_rgba(15,23,42,0.08)] ring-1 ring-border ${
+              showGuides ? "page-guides" : ""
+            }`}
             style={{ width: DOC_WIDTH }}
           >
             {children}
           </div>
         </div>
       </div>
-      <p className="text-center text-xs text-neutral-500">
+      <p className="text-center text-xs text-text-muted">
         {pages === 1 ? "1 page" : `${pages} pages`} · A4 · {Math.round(scale * 100)}%
       </p>
     </div>
