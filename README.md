@@ -80,6 +80,25 @@ set appear in the picker. Every provider shares one prompt and output schema
 contract. When no provider is chosen, the server auto-selects the first free
 one with a key, so it never spends money by accident.
 
+### Building your base resume
+
+A new sign-up's resume starts blank — the onboarding path is **Import**, not a
+raw JSON editor. From the "Base resume" panel:
+
+- **Upload a file** — PDF or Word (.docx), up to 8MB. Text is extracted
+  server-side (`unpdf` for PDF, `mammoth` for DOCX — both pure JS, no native
+  binaries) and handed to the AI to structure into the resume schema.
+- **Paste text** — works with anything, no file needed.
+
+Either way, the result **prefills the JSON editor for review** — nothing is
+saved until the user clicks Save. The extraction prompt (`src/lib/resumeParsePrompt.ts`)
+is deliberately separate from the tailoring prompt: it's told to copy wording
+close to verbatim and never add the `**bold**` markup that tailoring uses to
+highlight matched keywords — that's a tailoring signal, not something that
+belongs in a permanent base resume. Old binary `.doc` files and scanned-image
+PDFs (no real text layer) are rejected with a message telling the user what to
+do instead, rather than silently parsing garbage.
+
 ## Accounts, storage, and admin
 
 | Piece | Where | Notes |
