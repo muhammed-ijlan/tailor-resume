@@ -193,11 +193,30 @@ export default function TailorApp() {
     if (!pendingPrint) return;
     const previousTitle = document.title;
     document.title = pendingPrint;
+
+    // Fit-to-one-page: measure the off-screen print source and, if it's taller
+    // than an A4 page, set a zoom factor that shrinks it just enough to fit —
+    // so the exported PDF is always a single page, whatever the JD.
+    const A4_PX = 1122; // A4 height at 96dpi
+    const SAFETY = 6; // leave a hair so a sub-pixel rounding can't spill
+    const root = document.querySelector<HTMLElement>(".print-area .resume-print-root");
+    let zoom = 1;
+    if (root) {
+      const height = root.getBoundingClientRect().height;
+      if (height > A4_PX - SAFETY) {
+        // Floor the shrink so it never becomes unreadable; a CV that can't fit
+        // even at 0.6 genuinely has too much content for one page.
+        zoom = Math.max(0.6, (A4_PX - SAFETY) / height);
+      }
+    }
+    document.documentElement.style.setProperty("--print-zoom", String(zoom));
+
     // setTimeout rather than rAF: rAF is throttled in a backgrounded tab, and a
     // print that silently never fires is worse than one frame of latency.
     const timer = window.setTimeout(() => {
       window.print();
       document.title = previousTitle;
+      document.documentElement.style.removeProperty("--print-zoom");
       setPendingPrint(null);
     }, 50);
     return () => window.clearTimeout(timer);

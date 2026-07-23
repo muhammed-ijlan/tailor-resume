@@ -90,24 +90,28 @@ body {
     padding: 0;
   }
 
-  /* Hide the app chrome without unmounting it — keeps React state intact. */
-  body * {
-    visibility: hidden;
+  /*
+   * Remove the on-screen app from the print flow ENTIRELY. The old approach used
+   * visibility:hidden, but that keeps each element's (tall) layout box — so the
+   * app's height spilled onto blank pages after the resume. display:none removes
+   * the boxes so only the resume is paginated. `nextjs-portal` is the dev
+   * toolbar; hidden so it never adds a stray page either.
+   */
+  header,
+  main,
+  nextjs-portal {
+    display: none !important;
   }
 
-  .print-area,
-  .print-area * {
-    visibility: visible;
-  }
-
-  /* The print source lives off-screen during normal use; these overrides pull
-     it back to the page origin, so they must beat the utility classes. */
+  /* The print source is a fixed, off-screen node on screen (kept laid out so it
+     can be measured for fit-to-page); in print it flows at the page origin. */
   .print-area {
-    position: absolute !important;
-    top: 0 !important;
-    left: 0 !important;
-    right: auto !important;
+    display: block !important;
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
     width: 210mm !important;
+    pointer-events: auto !important;
   }
 
   .print-area .doc-scaler {
@@ -120,9 +124,17 @@ body {
 
   .resume-print-root {
     width: 210mm !important;
+    /* Fit-to-one-page: JS measures the document and sets this so a dense CV
+       shrinks just enough to stay on a single page. Defaults to 1 (no shrink). */
+    zoom: var(--print-zoom, 1);
     box-shadow: none !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+  }
+
+  /* Trailing margin on the final block can tip the height onto a second page. */
+  .resume-print-root > *:last-child {
+    margin-bottom: 0 !important;
   }
 
   .break-inside-avoid {
