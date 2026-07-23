@@ -1,17 +1,18 @@
 import { NextResponse } from "next/server";
+import { scoreResume } from "@/lib/ats";
+import { currentUser } from "@/lib/dal";
+import { createVersion, getOrCreateBaseResume } from "@/lib/db/resume.server";
 import {
   listProviders,
   pickDefaultProvider,
   runProvider,
   type ProviderId,
 } from "@/lib/providers";
-import type { Resume } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
 type TailorRequest = {
-  resume: Resume;
   jobDescription: string;
   /** Optional — omit to let the server pick the first available free provider. */
   provider?: ProviderId;
@@ -26,6 +27,11 @@ export function GET() {
 }
 
 export async function POST(request: Request) {
+  const user = await currentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Sign in to tailor a resume." }, { status: 401 });
+  }
+
   let body: TailorRequest;
   try {
     body = (await request.json()) as TailorRequest;
@@ -33,12 +39,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  const { resume, jobDescription, provider } = body;
-  if (!resume || !jobDescription?.trim()) {
-    return NextResponse.json(
-      { error: "Both resume and jobDescription are required." },
-      { status: 400 },
-    );
+  const { jobDescription, provider } = body;
+  if (!jobDescription?.trim()) {
+    return NextResponse.json({ error: "jobDescription is required." }, { status: 400 });
   }
 
   const chosen = provider ?? pickDefaultProvider();
@@ -52,9 +55,32 @@ export async function POST(request: Request) {
     );
   }
 
+  // The resume tailored is always the user's own stored CV — never whatever a
+  // client happens to send — so what the admin sees is guaranteed to be a
+  // real tailoring of that user's real data.
+  const resume = await getOrCreateBaseResume(user.id, user.name, user.email);
+
   try {
     const { result, meta } = await runProvider(chosen, resume, jobDescription);
-    return NextResponse.json({ ...result, meta });
+
+    // Scored server-side once, here, so the number stored is the same one the
+    // admin panel and the user's own UI both read — no client-side recompute
+    // that could drift from what's persisted.
+    const score = scoreResume(result.resume, jobDescription);
+
+    const version = await createVersion(user.id, {
+      jobTitle: result.jobTitle || "Untitled role",
+      company: result.company || "",
+      jobDescription,
+      resume: result.resume,
+      coverLetter: result.coverLetter,
+      changeLog: result.changeLog ?? [],
+      score,
+      provider: meta.provider,
+      model: meta.model,
+    });
+
+    return NextResponse.json(version);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error.";
 
