@@ -1,19 +1,28 @@
-"use client";
+import SignInScreen from "@/components/SignInScreen";
+import SiteHeader from "@/components/SiteHeader";
+import TailorApp from "@/components/TailorApp";
+import { getSession } from "@/lib/dal";
+import { getOrCreateBaseResume, listVersions } from "@/lib/db/resume.server";
 
-import dynamic from "next/dynamic";
+export default async function Page() {
+  const session = await getSession();
 
-// The whole tool is client-only: the base resume and every tailored version
-// live in localStorage, so there is nothing meaningful to render on the server
-// and rendering it there would only cause a hydration mismatch.
-const TailorApp = dynamic(() => import("@/components/TailorApp"), {
-  ssr: false,
-  loading: () => (
-    <main className="flex flex-1 items-center justify-center text-sm text-text-muted">
-      Loading…
-    </main>
-  ),
-});
+  if (!session?.user) {
+    return <SignInScreen />;
+  }
 
-export default function Page() {
-  return <TailorApp />;
+  const { user } = session;
+  // Both scoped to this session's user id — fetched here, server-side, so the
+  // client never has to (and can't) ask for anyone else's data.
+  const [resume, versions] = await Promise.all([
+    getOrCreateBaseResume(user.id, user.name, user.email),
+    listVersions(user.id),
+  ]);
+
+  return (
+    <>
+      <SiteHeader user={user} />
+      <TailorApp initialResume={resume} initialVersions={versions} />
+    </>
+  );
 }

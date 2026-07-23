@@ -21,12 +21,6 @@ import ResumeDocument from "@/components/ResumeDocument";
 import ScorePanel from "@/components/ScorePanel";
 import { prettifyKeyword, resumeToPlainText, scoreResume } from "@/lib/ats";
 import { buildCoverLetterDocx, buildResumeDocx, downloadDocx } from "@/lib/docx";
-import {
-  loadBaseResume,
-  loadVersions,
-  saveBaseResume,
-  saveVersions,
-} from "@/lib/storage";
 import type { ProviderInfo, Resume, TailoredVersion } from "@/lib/types";
 
 type Tab = "resume" | "cover" | "score" | "changes";
@@ -37,13 +31,21 @@ function slugify(value: string) {
 }
 
 /**
- * Rendered client-only (see app/page.tsx), which is what makes it safe to read
- * localStorage straight from the state initialisers — there is no server pass
- * to disagree with.
+ * Data is server-owned now: `initialResume`/`initialVersions` come from
+ * page.tsx (a Server Component that already resolved the signed-in user's
+ * rows via Prisma). This component only mirrors that data in state for a
+ * responsive UI and pushes every change back through the API routes — there
+ * is no client-only source of truth left to fall out of sync with the DB.
  */
-export default function TailorApp() {
-  const [baseResume, setBaseResume] = useState<Resume>(loadBaseResume);
-  const [versions, setVersions] = useState<TailoredVersion[]>(loadVersions);
+export default function TailorApp({
+  initialResume,
+  initialVersions,
+}: {
+  initialResume: Resume;
+  initialVersions: TailoredVersion[];
+}) {
+  const [baseResume, setBaseResume] = useState<Resume>(initialResume);
+  const [versions, setVersions] = useState<TailoredVersion[]>(initialVersions);
   const [activeId, setActiveId] = useState<string | null>(null);
 
   const [jobDescription, setJobDescription] = useState("");
@@ -61,6 +63,7 @@ export default function TailorApp() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorText, setEditorText] = useState("");
   const [editorError, setEditorError] = useState<string | null>(null);
+  const [savingResume, setSavingResume] = useState(false);
 
   // Skills the user asserted they have (added from the missing list this session).
   const [addedSkills, setAddedSkills] = useState<string[]>([]);
@@ -95,12 +98,6 @@ export default function TailorApp() {
 
   const shownResume = active?.resume ?? baseResume;
 
-  // Score the *base* resume against the same posting so the delta is honest.
-  const baseScore = useMemo(() => {
-    if (!active) return undefined;
-    return scoreResume(baseResume, active.jobDescription);
-  }, [active, baseResume]);
-
   const availableProviders = providers.filter((p) => p.available);
 
   /** Shared by Generate and Regenerate — one code path, two entry points. */
@@ -115,7 +112,6 @@ export default function TailorApp() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          resume: baseResume,
           jobDescription: jd,
           provider: providerId || undefined,
         }),
@@ -124,24 +120,11 @@ export default function TailorApp() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Request failed.");
 
-      const version: TailoredVersion = {
-        id: crypto.randomUUID(),
-        jobTitle: data.jobTitle || "Untitled role",
-        company: data.company || "",
-        createdAt: new Date().toISOString(),
-        jobDescription: jd,
-        resume: data.resume,
-        coverLetter: data.coverLetter,
-        // Scored locally with the same deterministic function the model was
-        // briefed against — the number never depends on the model's opinion.
-        score: scoreResume(data.resume, jd),
-        changeLog: data.changeLog ?? [],
-        meta: data.meta,
-      };
+      // The route already persisted this and scored it server-side — it's
+      // the same object the admin panel will read, not a client reconstruction.
+      const version = data as TailoredVersion;
 
-      const next = [version, ...versions];
-      setVersions(next);
-      saveVersions(next);
+      setVersions((prev) => [version, ...prev]);
       setActiveId(version.id);
       setTab("resume");
       revealPreviewOnMobile();
@@ -153,6 +136,27 @@ export default function TailorApp() {
     }
   }
 
+  // Coalesce rapid "add skill" clicks into a single request: each click computes
+  // its own merged resume off the previous one (via the functional setState
+  // below), and only the LAST scheduled save actually fires — so a burst of
+  // clicks can never have an earlier, incomplete save land after a later one.
+  const saveTimer = useRef<number | null>(null);
+  function scheduleResumeSave(resume: Resume) {
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    setSavingResume(true);
+    saveTimer.current = window.setTimeout(async () => {
+      try {
+        await fetch("/api/resume", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ resume }),
+        });
+      } finally {
+        setSavingResume(false);
+      }
+    }, 400);
+  }
+
   /**
    * The honest path to a higher score: the user asserts they genuinely have a
    * skill the posting wants, and it goes into their real base resume. The AI is
@@ -161,9 +165,6 @@ export default function TailorApp() {
    */
   function addSkillToBase(keyword: string) {
     const display = prettifyKeyword(keyword);
-    // Functional update so adding several skills in quick succession each build
-    // on the latest resume instead of clobbering one another (each click would
-    // otherwise clone the same stale base).
     setBaseResume((prev) => {
       const next: Resume = structuredClone(prev);
       let group = next.skills.find((g) => /additional|other/i.test(g.label));
@@ -178,17 +179,19 @@ export default function TailorApp() {
       if (!existing.some((s) => s.toLowerCase() === display.toLowerCase())) {
         group.value = [...existing, display].join(", ");
       }
-      saveBaseResume(next);
+      scheduleResumeSave(next);
       return next;
     });
     setAddedSkills((prev) => (prev.includes(keyword) ? prev : [...prev, keyword]));
   }
 
-  function deleteVersion(id: string) {
-    const next = versions.filter((v) => v.id !== id);
-    setVersions(next);
-    saveVersions(next);
+  async function deleteVersion(id: string) {
+    // Optimistic — the delete either succeeds or the row genuinely wasn't
+    // theirs (see the route's ownership-scoped deleteMany); either way there's
+    // nothing useful to roll back to on failure.
+    setVersions((prev) => prev.filter((v) => v.id !== id));
     if (activeId === id) setActiveId(null);
+    await fetch(`/api/versions/${id}`, { method: "DELETE" }).catch(() => {});
   }
 
   function startPrint(target: PrintTarget) {
@@ -240,18 +243,31 @@ export default function TailorApp() {
     setEditorOpen(true);
   }
 
-  function saveEditor() {
+  async function saveEditor() {
+    let parsed: Resume;
     try {
-      const parsed = JSON.parse(editorText) as Resume;
+      parsed = JSON.parse(editorText) as Resume;
       if (!parsed.name || !Array.isArray(parsed.experience)) {
         throw new Error("Missing required fields (name, experience).");
       }
-      setBaseResume(parsed);
-      saveBaseResume(parsed);
-      setEditorOpen(false);
-      setEditorError(null);
     } catch (err) {
       setEditorError(err instanceof Error ? err.message : "Invalid JSON.");
+      return;
+    }
+
+    setEditorError(null);
+    try {
+      const response = await fetch("/api/resume", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resume: parsed }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Save failed.");
+      setBaseResume(data.resume as Resume);
+      setEditorOpen(false);
+    } catch (err) {
+      setEditorError(err instanceof Error ? err.message : "Save failed.");
     }
   }
 
@@ -265,26 +281,18 @@ export default function TailorApp() {
   const selectedLabel =
     availableProviders.find((p) => p.id === selectedProvider)?.label ?? "AI";
 
+  // Score the *current* base resume against the active posting, purely for the
+  // "Base X → Y" comparison in the ATS tab. Not persisted — the version's own
+  // stored score (computed server-side at generation time) is the source of
+  // truth; this is just a live reference point that updates as the base
+  // resume changes (e.g. after adding a skill).
+  const baseScore = useMemo(() => {
+    if (!active) return undefined;
+    return scoreResume(baseResume, active.jobDescription);
+  }, [active, baseResume]);
+
   return (
     <>
-      {/* ---------- Sticky header ---------- */}
-      <header className="sticky top-0 z-20 border-b border-border bg-surface/85 backdrop-blur">
-        <div className="mx-auto flex w-full max-w-[1600px] items-center justify-between gap-3 px-4 py-3 lg:px-8">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-white">
-              <Sparkles className="h-4 w-4" aria-hidden />
-            </span>
-            <div className="leading-tight">
-              <p className="text-sm font-semibold text-text">CV Tailor</p>
-              <p className="text-xs text-text-muted">ATS resume optimiser</p>
-            </div>
-          </div>
-          <span className="hidden rounded-full border border-border bg-surface-muted px-3 py-1 text-xs text-text-muted sm:inline">
-            Unlimited · runs on your own AI key
-          </span>
-        </div>
-      </header>
-
       <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 lg:px-8">
         <div className="grid gap-6 lg:grid-cols-[400px_minmax(0,1fr)]">
           {/* ---------- Controls ---------- */}
@@ -343,9 +351,8 @@ export default function TailorApp() {
 
               {availableProviders.length === 0 && (
                 <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800 ring-1 ring-amber-200">
-                  No AI key configured. Add a free key (Gemini, Groq, or
-                  OpenRouter) to <code className="font-mono">.env.local</code> and
-                  restart the dev server.
+                  No AI key configured for this app yet. Ask the site owner to
+                  add one — Gemini, Groq, or OpenRouter all have free tiers.
                 </p>
               )}
               {error && (
@@ -462,11 +469,17 @@ export default function TailorApp() {
                     Save base resume
                   </button>
                 </div>
+              ) : baseResume.experience.length === 0 && baseResume.skills.length === 0 ? (
+                <p className="mt-1.5 text-xs text-text-muted">
+                  Your resume is empty. Click{" "}
+                  <span className="font-medium text-text">Edit</span> to fill in
+                  your experience, skills, and education before tailoring.
+                </p>
               ) : (
                 <p className="mt-1.5 text-xs text-text-muted">
                   {baseResume.name} · {baseResume.experience.length} roles ·{" "}
-                  {baseResume.skills.length} skill groups. Stored in your browser;
-                  only sent out as part of a tailor request.
+                  {baseResume.skills.length} skill groups. Saved to your account
+                  {savingResume ? " · saving…" : "."}
                 </p>
               )}
             </section>
