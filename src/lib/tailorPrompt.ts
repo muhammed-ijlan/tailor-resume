@@ -192,6 +192,36 @@ Wrap high-value matched keywords in **double asterisks** — in the summary and 
 
 Return only the structured JSON object, with no markdown fence around it.`;
 
+/**
+ * Gemini and Anthropic enforce the schema at the API level. OpenAI-compatible
+ * providers (Groq, OpenRouter) only guarantee "some JSON object", so they need
+ * the exact shape spelled out in the prompt or they invent their own keys.
+ */
+export const SCHEMA_INSTRUCTION = `Return a single JSON object with EXACTLY this shape — no extra keys, no markdown fence:
+
+{
+  "jobTitle": string,            // from the posting, "" if not stated
+  "company": string,             // from the posting, "" if not stated
+  "resume": {
+    "name": string,
+    "title": string,
+    "contact": { "email": string, "phone": string, "location": string,
+                 "links": [ { "label": string, "url": string } ] },
+    "summary": string,           // wrap key matched keywords in **double asterisks**
+    "skills": [ { "label": string, "value": string } ],
+    "experience": [ { "role": string, "company": string, "dates": string,
+                      "location": string, "bullets": [ string ] } ],
+    "education": [ { "degree": string, "institution": string, "dates": string,
+                     "location": string } ],
+    "projects": [ { "name": string, "stack": string, "bullets": [ string ] } ],
+    "certifications": [ { "name": string, "issuer": string, "date": string } ]
+  },
+  "coverLetter": string,         // 3-4 paragraphs, blank line between them
+  "changeLog": [ string ]        // one line per edit, plus any gap notes
+}
+
+Every field is required. Use "" or [] for anything the base resume does not have — never omit a key.`;
+
 export function buildUserContent(resume: Resume, jobDescription: string): string {
   // The scorer already knows which terms matter. Handing that list to the model
   // keeps the rewrite and the score pointed at the same target.

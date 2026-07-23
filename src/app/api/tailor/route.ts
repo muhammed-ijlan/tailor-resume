@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
-import { tailorWithAnthropic } from "@/lib/providers/anthropic";
-import { tailorWithGemini } from "@/lib/providers/gemini";
+import {
+  listProviders,
+  pickDefaultProvider,
+  runProvider,
+  type ProviderId,
+} from "@/lib/providers";
 import type { Resume } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -9,30 +13,19 @@ export const maxDuration = 300;
 type TailorRequest = {
   resume: Resume;
   jobDescription: string;
+  /** Optional — omit to let the server pick the first available free provider. */
+  provider?: ProviderId;
 };
 
-/**
- * Whichever key is present wins, Gemini first — it is the free one, so a user
- * who has both configured shouldn't be spending credits by accident.
- */
-function selectProvider() {
-  if (process.env.GEMINI_API_KEY) return tailorWithGemini;
-  if (process.env.ANTHROPIC_API_KEY) return tailorWithAnthropic;
-  return null;
+/** GET → which providers exist and which are usable, for the UI's picker. */
+export function GET() {
+  return NextResponse.json({
+    providers: listProviders(),
+    default: pickDefaultProvider(),
+  });
 }
 
 export async function POST(request: Request) {
-  const tailor = selectProvider();
-  if (!tailor) {
-    return NextResponse.json(
-      {
-        error:
-          "No API key configured. Add GEMINI_API_KEY (free — aistudio.google.com/apikey) or ANTHROPIC_API_KEY to .env.local, then restart the dev server.",
-      },
-      { status: 500 },
-    );
-  }
-
   let body: TailorRequest;
   try {
     body = (await request.json()) as TailorRequest;
@@ -40,7 +33,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  const { resume, jobDescription } = body;
+  const { resume, jobDescription, provider } = body;
   if (!resume || !jobDescription?.trim()) {
     return NextResponse.json(
       { error: "Both resume and jobDescription are required." },
@@ -48,26 +41,36 @@ export async function POST(request: Request) {
     );
   }
 
+  const chosen = provider ?? pickDefaultProvider();
+  if (!chosen) {
+    return NextResponse.json(
+      {
+        error:
+          "No API key configured. Add a free key — GEMINI_API_KEY (aistudio.google.com/apikey), GROQ_API_KEY (console.groq.com/keys), or OPENROUTER_API_KEY — to .env.local and restart the dev server.",
+      },
+      { status: 500 },
+    );
+  }
+
   try {
-    const { result, meta } = await tailor(resume, jobDescription);
+    const { result, meta } = await runProvider(chosen, resume, jobDescription);
     return NextResponse.json({ ...result, meta });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Unknown error.";
+    const message = error instanceof Error ? error.message : "Unknown error.";
 
-    // Surface the two failures users actually hit, in their own words.
-    if (/rate limit|quota|RESOURCE_EXHAUSTED|429/i.test(message)) {
+    // Translate the two failures users actually hit into plain guidance.
+    if (/rate limit|quota|RESOURCE_EXHAUSTED|429|too many requests/i.test(message)) {
       return NextResponse.json(
         {
           error:
-            "Hit the provider's rate limit. On Gemini's free tier that resets within a minute — wait and try again.",
+            "Hit this provider's rate limit. Wait a minute and retry, or switch to another provider in the picker.",
         },
         { status: 429 },
       );
     }
-    if (/credit balance|api key|API_KEY_INVALID|401|403/i.test(message)) {
+    if (/credit balance|api key|API_KEY_INVALID|unauthorized|401|403/i.test(message)) {
       return NextResponse.json(
-        { error: `Provider rejected the key or the account: ${message}` },
+        { error: `Provider rejected the key or account: ${message}` },
         { status: 401 },
       );
     }
