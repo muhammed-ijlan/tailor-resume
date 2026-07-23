@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Copy,
   FileDown,
@@ -64,6 +64,17 @@ export default function TailorApp() {
 
   // Skills the user asserted they have (added from the missing list this session).
   const [addedSkills, setAddedSkills] = useState<string[]>([]);
+
+  // On phones the preview sits below the controls, so bring it into view after
+  // a result appears (or a saved version is opened) — otherwise a tap looks
+  // like it did nothing.
+  const previewRef = useRef<HTMLDivElement>(null);
+  function revealPreviewOnMobile() {
+    if (typeof window === "undefined" || window.innerWidth >= 1024) return;
+    requestAnimationFrame(() =>
+      previewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    );
+  }
 
   // Ask the server which backends have keys, so the picker only offers ones
   // that will actually run.
@@ -133,6 +144,7 @@ export default function TailorApp() {
       saveVersions(next);
       setActiveId(version.id);
       setTab("resume");
+      revealPreviewOnMobile();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
@@ -308,13 +320,13 @@ export default function TailorApp() {
                 value={jobDescription}
                 onChange={(e) => setJobDescription(e.target.value)}
                 placeholder="Paste the full job description from LinkedIn, Indeed, or any job portal…"
-                className="mt-1.5 h-52 w-full resize-y rounded-lg border border-border bg-surface p-3 text-sm text-text outline-none transition placeholder:text-slate-400 focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="mt-1.5 h-52 w-full resize-y rounded-lg border border-border bg-surface p-3 text-base text-text outline-none transition placeholder:text-slate-400 focus:border-primary focus:ring-2 focus:ring-primary/20 sm:text-sm"
               />
 
               <button
                 onClick={() => runTailor(jobDescription, selectedProvider, "new")}
                 disabled={loading || !jobDescription.trim() || availableProviders.length === 0}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition enabled:hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
+                className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-white shadow-sm transition enabled:hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40 sm:py-2.5"
               >
                 {loading ? (
                   <>
@@ -370,7 +382,10 @@ export default function TailorApp() {
                 {versions.map((version) => (
                   <li key={version.id} className="group flex items-center gap-1">
                     <button
-                      onClick={() => setActiveId(version.id)}
+                      onClick={() => {
+                        setActiveId(version.id);
+                        revealPreviewOnMobile();
+                      }}
                       className={`min-w-0 flex-1 rounded-lg px-3 py-2 text-left text-sm transition ${
                         activeId === version.id
                           ? "bg-primary-soft text-primary ring-1 ring-primary/20"
@@ -402,7 +417,9 @@ export default function TailorApp() {
                     <button
                       onClick={() => deleteVersion(version.id)}
                       aria-label={`Delete ${version.jobTitle}`}
-                      className="rounded-lg p-2 text-slate-400 opacity-0 transition hover:bg-rose-50 hover:text-rose-600 focus:opacity-100 group-hover:opacity-100"
+                      // Touch has no hover, so the button stays visible on mobile
+                      // and only becomes hover-reveal from sm up.
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus:opacity-100 sm:h-9 sm:w-9 sm:opacity-0 sm:group-hover:opacity-100"
                     >
                       <Trash2 className="h-4 w-4" aria-hidden />
                     </button>
@@ -433,14 +450,14 @@ export default function TailorApp() {
                     value={editorText}
                     onChange={(e) => setEditorText(e.target.value)}
                     spellCheck={false}
-                    className="h-80 w-full resize-y rounded-lg border border-border bg-surface-muted p-3 font-mono text-xs text-text outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    className="h-80 w-full resize-y rounded-lg border border-border bg-surface-muted p-3 font-mono text-base text-text outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 sm:text-xs"
                   />
                   {editorError && (
                     <p className="text-xs text-rose-600">{editorError}</p>
                   )}
                   <button
                     onClick={saveEditor}
-                    className="w-full rounded-lg bg-text px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
+                    className="min-h-11 w-full rounded-lg bg-text px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 sm:py-2"
                   >
                     Save base resume
                   </button>
@@ -456,15 +473,16 @@ export default function TailorApp() {
           </div>
 
           {/* ---------- Preview ---------- */}
-          <div className="space-y-4">
+          <div ref={previewRef} className="scroll-mt-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex gap-1 rounded-lg border border-border bg-surface p-1 shadow-sm">
+              <div className="flex flex-1 gap-1 rounded-lg border border-border bg-surface p-1 shadow-sm sm:flex-none">
                 {tabs.map(({ id, label, icon: Icon }) => (
                   <button
                     key={id}
                     onClick={() => setTab(id)}
                     disabled={!active && id !== "resume"}
-                    className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                    aria-label={label}
+                    className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-2.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none sm:justify-start sm:px-3 sm:py-1.5 ${
                       tab === id
                         ? "bg-primary-soft text-primary"
                         : "text-text-muted hover:text-text"
@@ -476,10 +494,10 @@ export default function TailorApp() {
                 ))}
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="flex gap-2">
                 <button
                   onClick={() => startPrint(tab === "cover" ? "cover" : "resume")}
-                  className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text shadow-sm transition hover:bg-surface-muted"
+                  className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium text-text shadow-sm transition hover:bg-surface-muted sm:min-h-0 sm:min-w-0 sm:justify-start sm:py-1.5"
                 >
                   <Printer className="h-4 w-4" aria-hidden />
                   <span className="hidden sm:inline">PDF</span>
@@ -495,7 +513,7 @@ export default function TailorApp() {
                       }.docx`,
                     )
                   }
-                  className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text shadow-sm transition hover:bg-surface-muted"
+                  className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium text-text shadow-sm transition hover:bg-surface-muted sm:min-h-0 sm:min-w-0 sm:justify-start sm:py-1.5"
                 >
                   <FileDown className="h-4 w-4" aria-hidden />
                   <span className="hidden sm:inline">Word</span>
@@ -508,7 +526,7 @@ export default function TailorApp() {
                         : resumeToPlainText(shownResume),
                     )
                   }
-                  className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text shadow-sm transition hover:bg-surface-muted"
+                  className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium text-text shadow-sm transition hover:bg-surface-muted sm:min-h-0 sm:min-w-0 sm:justify-start sm:py-1.5"
                 >
                   <Copy className="h-4 w-4" aria-hidden />
                   <span className="hidden sm:inline">Copy</span>
@@ -519,7 +537,7 @@ export default function TailorApp() {
             {/* Provenance + regenerate — the answer to "AI isn't perfect": re-run
                 the same posting on a different model and compare the scores. */}
             {active && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 shadow-sm">
+              <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-text-muted">
                   Generated by{" "}
                   <span className="font-medium text-text">
@@ -529,19 +547,20 @@ export default function TailorApp() {
                     <span className="font-mono"> · {active.meta.model}</span>
                   ) : null}
                 </p>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <ProviderSelect
                     providers={availableProviders}
                     value={selectedProvider}
                     onChange={setSelectedProvider}
                     compact
+                    className="sm:w-auto"
                   />
                   <button
                     onClick={() =>
                       runTailor(active.jobDescription, selectedProvider, "regen")
                     }
                     disabled={regenerating || availableProviders.length === 0}
-                    className="flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary-soft px-3 py-1.5 text-sm font-medium text-primary transition hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-primary/30 bg-primary-soft px-3 text-sm font-medium text-primary transition hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-0 sm:py-1.5"
                   >
                     <RefreshCw
                       className={`h-4 w-4 ${regenerating ? "animate-spin" : ""}`}
@@ -577,7 +596,7 @@ export default function TailorApp() {
                   addedSkills={addedSkills}
                 />
                 {addedSkills.length > 0 && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-primary-soft px-3 py-2.5 text-sm text-primary ring-1 ring-primary/20">
+                  <div className="flex flex-col gap-2 rounded-lg bg-primary-soft px-3 py-2.5 text-sm text-primary ring-1 ring-primary/20 sm:flex-row sm:items-center sm:justify-between">
                     <span>
                       Added {addedSkills.length} skill
                       {addedSkills.length > 1 ? "s" : ""} to your base resume.
@@ -588,7 +607,7 @@ export default function TailorApp() {
                         runTailor(active.jobDescription, selectedProvider, "regen")
                       }
                       disabled={regenerating}
-                      className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-primary-hover disabled:opacity-40"
+                      className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-semibold text-white transition hover:bg-primary-hover disabled:opacity-40 sm:min-h-0 sm:py-1.5"
                     >
                       <RefreshCw
                         className={`h-4 w-4 ${regenerating ? "animate-spin" : ""}`}

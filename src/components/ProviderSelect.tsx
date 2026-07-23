@@ -34,7 +34,11 @@ export default function ProviderSelect({
         onChange={(e) => onChange(e.target.value)}
         aria-label="AI model"
         className={`w-full appearance-none rounded-lg border border-border bg-surface pr-8 text-text outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50 ${
-          compact ? "py-1.5 pl-2.5 text-xs" : "py-2 pl-3 text-sm"
+          // 16px on mobile keeps iOS from auto-zooming when the select is
+          // focused; the compact desktop size returns at sm.
+          compact
+            ? "min-h-11 py-1.5 pl-2.5 text-base sm:min-h-0 sm:py-1.5 sm:text-xs"
+            : "min-h-11 py-2 pl-3 text-base sm:min-h-0 sm:py-2 sm:text-sm"
         }`}
       >
         {disabled && <option>No AI key configured</option>}

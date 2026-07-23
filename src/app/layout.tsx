@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
 import "./globals.css";
 
@@ -18,6 +18,13 @@ export const metadata: Metadata = {
   title: "CV Tailor — unlimited ATS resume tailoring",
   description:
     "Paste a job description, get a keyword-optimised copy of your resume with a deterministic ATS score, a cover letter, and PDF/Word export.",
+};
+
+// Explicit so zoom is never disabled and the layout tracks device width.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#ffffff",
 };
 
 export default function RootLayout({

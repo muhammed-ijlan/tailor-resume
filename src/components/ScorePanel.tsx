@@ -157,7 +157,7 @@ export default function ScorePanel({
                   onClick={() => onAddSkill(k)}
                   disabled={isAdded}
                   title={isAdded ? "Added to base resume" : `Add "${label}" to your base resume`}
-                  className={`group flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ring-1 transition ${
+                  className={`group flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition ${
                     isAdded
                       ? "bg-green-50 text-green-700 ring-green-200"
                       : "bg-surface-muted text-text-muted ring-border hover:bg-primary-soft hover:text-primary hover:ring-primary/30"
