@@ -46,9 +46,10 @@ export async function tailorWithGemini(
     },
     generation_config: {
       max_output_tokens: 32000,
-      // Rewriting a CV is reasoning-light but precision-heavy; medium keeps
-      // latency sane on the free tier without dulling the output.
-      thinking_level: "medium",
+      // Flash only accepts "low" and "high" — "medium" is a 400. Low is the
+      // right default anyway: the hard thinking (which keywords matter) is
+      // already done by the deterministic scorer before we get here.
+      thinking_level: process.env.GEMINI_THINKING_LEVEL ?? "low",
     },
   });
 

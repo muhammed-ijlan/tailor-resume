@@ -25,6 +25,7 @@ const TECH_LEXICON = [
   "javascript", "typescript", "python", "java", "kotlin", "swift", "go", "golang", "rust", "ruby", "php", "c#", "c++", "scala", "elixir", "dart", "sql", "html", "html5", "css", "css3", "sass", "scss", "bash", "shell",
   // frontend
   "react", "react.js", "react native", "next.js", "nextjs", "vue", "vue.js", "nuxt", "angular", "svelte", "sveltekit", "redux", "redux toolkit", "zustand", "react query", "tanstack query", "tailwind", "tailwind css", "material ui", "mui", "chakra", "ant design", "antd", "bootstrap", "styled components", "vite", "webpack", "rollup", "babel", "storybook", "framer motion", "three.js", "d3", "wcag", "accessibility", "responsive design", "ssr", "ssg", "isr", "server components", "web components", "pwa", "spa",
+  "server side rendering", "client side rendering", "core web vitals", "web vitals", "performance budgets", "lighthouse", "code splitting", "lazy loading", "state management",
   // backend
   "node", "node.js", "nodejs", "express", "express.js", "nestjs", "nest.js", "fastify", "django", "flask", "fastapi", "spring", "spring boot", "laravel", "rails", ".net", "asp.net", "graphql", "apollo", "rest", "rest api", "restful", "grpc", "trpc", "websocket", "websockets", "microservices", "monolith", "serverless", "message queue", "rabbitmq", "kafka", "redis", "celery", "cron",
   // data
