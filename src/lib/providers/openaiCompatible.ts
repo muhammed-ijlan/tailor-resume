@@ -35,12 +35,25 @@ function extractJson(raw: string): string {
 
 /**
  * The low-level call every OpenAI-compatible task shares — tailoring and
- * resume parsing differ only in the system/user content passed in here.
+ * resume parsing differ only in the system/user content and how much output
+ * room each realistically needs.
+ *
+ * `maxTokens` matters more here than it looks: some free tiers (Groq's
+ * `gpt-oss-120b` at 8000 TPM, in particular) count the REQUESTED max_tokens
+ * against the per-minute budget, not just what's actually generated — so
+ * asking for a flat 8000 every time left no room for the prompt itself and
+ * a completely ordinary request could 429 with "Requested 9643, Limit 8000".
+ * Sizing this to what the task actually needs (see call sites) fixes that for
+ * the common case; it can't fully protect against an unusually long resume
+ * pushing the *input* alone past a low TPM ceiling — that's a genuine
+ * provider-capacity limit, not something request tuning can solve, so the
+ * route layer also gives a clearer error for that case (see route.ts).
  */
 async function callOpenAiCompatible(
   systemPrompt: string,
   userContent: string,
   config: OpenAiCompatibleConfig,
+  maxTokens: number,
 ): Promise<string> {
   const response = await fetch(config.baseUrl, {
     method: "POST",
@@ -51,7 +64,7 @@ async function callOpenAiCompatible(
     },
     body: JSON.stringify({
       model: config.model,
-      max_tokens: 8000,
+      max_tokens: maxTokens,
       temperature: 0.4,
       response_format: { type: "json_object" },
       messages: [
@@ -80,6 +93,11 @@ async function callOpenAiCompatible(
   return content;
 }
 
+// A tailored resume + cover letter + changeLog realistically runs
+// 1500-3500 tokens; 4000 leaves generous headroom without needlessly eating
+// into a low-TPM free tier's budget the way a flat 8000 did.
+const TAILOR_MAX_TOKENS = 4000;
+
 export async function tailorWithOpenAiCompatible(
   resume: Resume,
   jobDescription: string,
@@ -89,6 +107,7 @@ export async function tailorWithOpenAiCompatible(
     `${SYSTEM_PROMPT}\n\n${SCHEMA_INSTRUCTION}`,
     buildUserContent(resume, jobDescription),
     config,
+    TAILOR_MAX_TOKENS,
   );
 
   let result: TailorResult;
@@ -103,6 +122,11 @@ export async function tailorWithOpenAiCompatible(
   return { result, meta: { provider: config.provider, model: config.model } };
 }
 
+// A parsed resume alone (no cover letter, no changeLog) is smaller than the
+// tailor task's output — most of the free-tier TPM budget should go to the
+// input, since a long uploaded resume is exactly what's likely to be big.
+const PARSE_MAX_TOKENS = 3000;
+
 /**
  * Generic parse entry point — the resume-parse call site JSON.parses the
  * returned text itself (schema differs from the tailor task's).
@@ -112,6 +136,11 @@ export async function callOpenAiCompatibleRaw(
   userContent: string,
   config: OpenAiCompatibleConfig,
 ): Promise<string> {
-  const content = await callOpenAiCompatible(systemPrompt, userContent, config);
+  const content = await callOpenAiCompatible(
+    systemPrompt,
+    userContent,
+    config,
+    PARSE_MAX_TOKENS,
+  );
   return extractJson(content);
 }

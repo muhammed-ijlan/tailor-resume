@@ -5,6 +5,7 @@ import {
   normalizeResumePastedText,
 } from "@/lib/extractResumeText.server";
 import { pickDefaultProvider, runResumeParse, type ProviderId } from "@/lib/providers";
+import { translateProviderError } from "@/lib/providers/errorMessage";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -64,24 +65,7 @@ export async function POST(request: Request) {
     // review before it becomes their real base resume via PUT /api/resume.
     return NextResponse.json({ resume, meta });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error.";
-
-    if (/rate limit|quota|RESOURCE_EXHAUSTED|429|too many requests/i.test(message)) {
-      return NextResponse.json(
-        {
-          error:
-            "Hit this provider's rate limit. Wait a minute and retry, or switch to another provider.",
-        },
-        { status: 429 },
-      );
-    }
-    if (/credit balance|api key|API_KEY_INVALID|unauthorized|401|403/i.test(message)) {
-      return NextResponse.json(
-        { error: `Provider rejected the key or account: ${message}` },
-        { status: 401 },
-      );
-    }
-
-    return NextResponse.json({ error: message }, { status: 502 });
+    const { message, status } = translateProviderError(error);
+    return NextResponse.json({ error: message }, { status });
   }
 }
