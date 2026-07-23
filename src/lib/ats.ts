@@ -6,19 +6,11 @@ import type { AtsScore, KeywordHit, Resume } from "./types";
  * edit actually helped instead of watching a model's mood change.
  */
 
-const STOPWORDS = new Set(
-  `a about above after again against all am an and any are aren as at be because been before being below between both but by can cannot could couldn did didn do does doesn doing don down during each few for from further had hadn has hasn have haven having he her here hers herself him himself his how i if in into is isn it its itself let me more most mustn my myself no nor not of off on once only or other ought our ours ourselves out over own same shan she should shouldn so some such than that the their theirs them themselves then there these they this those through to too under until up very was wasn we were weren what when where which while who whom why with won would wouldn you your yours yourself yourselves
-   will shall may might must able across also within without upon using use used uses etc via per new strong good great excellent proven solid deep hands hand on plus years year experience experiences work working works role position job candidate candidates applicant team teams company companies business opportunity opportunities looking seeking join joining help helping ensure ensuring drive driving build building develop developing developer development design designing maintain maintaining support supporting deliver delivering create creating manage managing lead leading collaborate collaborating partner partnering understand understanding knowledge skills skill ability abilities requirement requirements responsibility responsibilities qualification qualifications preferred required nice must have haves bonus benefits salary remote hybrid onsite office full time part contract permanent senior junior mid level lead principal staff
-   you'll we're we'll our your their its it's don't we you they i'm as well including include includes such like other others many much most least best better
-   comfortable familiarity familiar expertise expert tooling understanding running engineer engineers engineering modern review reviews reviewing environment environments culture passion passionate excited exciting impact meaningful world class cutting edge fast paced growth grow career hiring hire apply application process interview offer equal opportunity employer diversity inclusive'`
-    .split(/\s+/)
-    .filter(Boolean),
-);
-
 /**
- * Terms that are worth more when matched — an ATS/recruiter cares far more
- * about "Kubernetes" than about "stakeholder". Multi-word entries are matched
- * as phrases before unigram extraction runs.
+ * The skills a job posting can ask for. Keyword extraction scores a resume only
+ * against terms in this list — company names, locations, and filler words in
+ * the posting are ignored, so "missing" always means a real, addressable gap.
+ * Multi-word entries are matched as phrases, longest-first.
  */
 const TECH_LEXICON = [
   // languages
@@ -38,6 +30,7 @@ const TECH_LEXICON = [
   // "solid" is deliberately absent — in postings it is almost always the
   // adjective ("solid understanding of…"), not the design principles.
   "agile", "scrum", "kanban", "jira", "confluence", "git", "github", "gitlab", "bitbucket", "figma", "design system", "clean architecture", "mvc", "oop", "functional programming", "system design", "scalability", "performance optimization", "refactoring", "technical debt", "documentation", "mentoring", "code quality",
+  "frontend", "front end", "backend", "back end", "full stack", "fullstack", "web development", "debugging", "deployment", "code review", "unit tests", "microservice", "api", "apis", "sdk", "cli", "ui", "ux",
   // security / auth
   "oauth", "oauth2", "jwt", "sso", "saml", "openid", "2fa", "mfa", "authentication", "authorization", "encryption", "owasp", "penetration testing", "webauthn", "biometric", "rbac",
   // web3 / ai
@@ -115,9 +108,72 @@ export function resumeToPlainText(resume: Resume): string {
 }
 
 /**
- * Pull the terms an ATS would key on out of a job description.
- * Deterministic: phrase pass first (longest-first so "react native" wins over
- * "react"), then a unigram pass over what's left.
+ * Turn a normalised keyword ("wcag", "ci cd", "nextjs") into the wording you'd
+ * actually write on a resume ("WCAG", "CI/CD", "Next.js"). Used by the
+ * "add this skill" affordance so added skills read correctly.
+ */
+const DISPLAY_NAMES: Record<string, string> = {
+  "ci cd": "CI/CD",
+  nextjs: "Next.js",
+  "next js": "Next.js",
+  nodejs: "Node.js",
+  "node js": "Node.js",
+  typescript: "TypeScript",
+  javascript: "JavaScript",
+  postgresql: "PostgreSQL",
+  mongodb: "MongoDB",
+  mysql: "MySQL",
+  graphql: "GraphQL",
+  restful: "RESTful",
+  "rest api": "REST APIs",
+  oauth: "OAuth",
+  "core web vitals": "Core Web Vitals",
+  webassembly: "WebAssembly",
+  "material ui": "Material UI",
+  "ant design": "Ant Design",
+  "tailwind css": "Tailwind CSS",
+  "react native": "React Native",
+  "full stack": "Full Stack",
+  "front end": "Frontend",
+  "back end": "Backend",
+  "google cloud": "Google Cloud",
+  "system design": "System Design",
+  "performance optimization": "Performance Optimization",
+  "design system": "Design System",
+  "clean architecture": "Clean Architecture",
+  "web development": "Web Development",
+  "unit tests": "Unit Testing",
+};
+
+const ACRONYMS = new Set([
+  "wcag", "jwt", "sql", "aws", "gcp", "ssr", "ssg", "isr", "api", "apis", "ui",
+  "ux", "cli", "sdk", "rest", "css", "html", "html5", "css3", "mvc", "oop",
+  "wasm", "k8s", "e2e", "tdd", "bdd", "2fa", "mfa", "sso", "saml", "rbac",
+  "seo", "cdn", "orm", "crud", "ci", "cd", "npm", "d3", "mui", "antd", "pwa",
+  "spa", "rag", "llm", "gpt", "ai", "ml", "nlp", "etl", "grpc", "trpc", "ios",
+]);
+
+export function prettifyKeyword(term: string): string {
+  const key = term.trim().toLowerCase();
+  if (DISPLAY_NAMES[key]) return DISPLAY_NAMES[key];
+  if (ACRONYMS.has(key)) return key.toUpperCase();
+  return key
+    .split(" ")
+    .map((w) => (ACRONYMS.has(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(" ");
+}
+
+/**
+ * Pull the skills an ATS would key on out of a job description.
+ *
+ * Deliberately lexicon-driven: keywords are real technologies and skills, not
+ * every noun in the posting. An earlier version also kept a generic unigram
+ * fallback, but that scooped up the company name ("Careem"), locations, and
+ * filler ("platform", "rendering", "discipline") and counted them against the
+ * resume — so a CV that genuinely covered every required skill still couldn't
+ * reach 100. Scoring only against known skills means the ceiling is reachable
+ * when the candidate actually has the skills, and every "missing" entry is a
+ * real, addressable gap rather than noise.
  */
 export function extractKeywords(
   jd: string,
@@ -126,7 +182,7 @@ export function extractKeywords(
   const norm = normalizeText(jd);
   const found = new Map<string, { weight: number; count: number }>();
 
-  // Phrase pass — lexicon terms, longest first.
+  // Longest-first so "react native" claims its span before "react".
   const phrases = [...TECH_LEXICON]
     .map(normalizeTerm)
     .filter((t) => t.length > 1)
@@ -143,26 +199,10 @@ export function extractKeywords(
     }
     if (count > 0) {
       const isMultiWord = phrase.includes(" ");
-      found.set(phrase, {
-        weight: isMultiWord ? 4 : 3,
-        count,
-      });
-      // Blank it out so the unigram pass doesn't double-count its words.
+      found.set(phrase, { weight: isMultiWord ? 4 : 3, count });
+      // Blank the span so a shorter lexicon term can't re-match inside it.
       remaining = remaining.split(needle).join("  ");
     }
-  }
-
-  // Unigram / bigram pass over what the lexicon didn't claim.
-  const tokens = remaining.split(" ").filter((t) => t.length > 2 && !STOPWORDS.has(t));
-  const freq = new Map<string, number>();
-  for (const token of tokens) {
-    if (/^\d+$/.test(token)) continue;
-    freq.set(token, (freq.get(token) ?? 0) + 1);
-  }
-  for (const [token, count] of freq) {
-    if (count < 2 && token.length < 5) continue;
-    if (found.has(token)) continue;
-    found.set(token, { weight: 1, count });
   }
 
   return [...found.entries()]

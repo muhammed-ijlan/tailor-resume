@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowRight, CircleCheck, CircleDashed, TriangleAlert } from "lucide-react";
+import { ArrowRight, CircleCheck, CircleDashed, Plus, TriangleAlert } from "lucide-react";
+import { prettifyKeyword } from "@/lib/ats";
 import type { AtsScore } from "@/lib/types";
 
 function band(score: number) {
@@ -47,11 +48,17 @@ function Ring({ score }: { score: number }) {
 export default function ScorePanel({
   score,
   before,
+  onAddSkill,
+  addedSkills,
 }: {
   score: AtsScore;
   /** Base-resume score for the same JD, so the improvement is visible. */
   before?: AtsScore;
+  /** Add a genuinely-held skill to the base resume (the honest path to 100). */
+  onAddSkill?: (keyword: string) => void;
+  addedSkills?: string[];
 }) {
+  const added = new Set(addedSkills ?? []);
   const delta = before ? score.total - before.total : null;
   const { label } = band(score.total);
 
@@ -122,21 +129,49 @@ export default function ScorePanel({
           Missing ({score.missing.length})
         </h4>
         <p className="mb-2 text-xs text-text-muted">
-          In the posting but not your resume. Add only the ones you can genuinely
-          back up.
+          In the posting but not your resume.{" "}
+          {onAddSkill
+            ? "Have one for real? Add it to your base resume, then regenerate."
+            : "Add only the ones you can genuinely back up."}
         </p>
         <div className="flex flex-wrap gap-1.5">
           {score.missing.length === 0 ? (
             <p className="text-sm text-text-muted">Full coverage.</p>
           ) : (
-            score.missing.map((k) => (
-              <span
-                key={k}
-                className="rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-text-muted ring-1 ring-border"
-              >
-                {k}
-              </span>
-            ))
+            score.missing.map((k) => {
+              const isAdded = added.has(k);
+              const label = prettifyKeyword(k);
+              if (!onAddSkill) {
+                return (
+                  <span
+                    key={k}
+                    className="rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-text-muted ring-1 ring-border"
+                  >
+                    {label}
+                  </span>
+                );
+              }
+              return (
+                <button
+                  key={k}
+                  onClick={() => onAddSkill(k)}
+                  disabled={isAdded}
+                  title={isAdded ? "Added to base resume" : `Add "${label}" to your base resume`}
+                  className={`group flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ring-1 transition ${
+                    isAdded
+                      ? "bg-green-50 text-green-700 ring-green-200"
+                      : "bg-surface-muted text-text-muted ring-border hover:bg-primary-soft hover:text-primary hover:ring-primary/30"
+                  }`}
+                >
+                  {isAdded ? (
+                    <CircleCheck className="h-3 w-3" aria-hidden />
+                  ) : (
+                    <Plus className="h-3 w-3" aria-hidden />
+                  )}
+                  {label}
+                </button>
+              );
+            })
           )}
         </div>
       </section>

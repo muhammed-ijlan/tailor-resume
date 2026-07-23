@@ -239,7 +239,7 @@ ${jobDescription.trim()}
 
 ${keywords.join(", ")}
 
-Cover as many of these as the candidate's real experience honestly supports. Leave the rest out and mention them in changeLog as gaps.`;
+For EVERY keyword above that the base resume can honestly support, use that keyword's EXACT wording somewhere in the skills section or an experience bullet — exact string matches are what the ATS scores on, so a skill the candidate has but phrases differently ("React.js" vs "React") counts as missed. Aim to cover every keyword you can legitimately back up. Leave out only the ones the candidate genuinely lacks, and list those in changeLog as gaps.`;
 }
 
 export type TailorResult = {

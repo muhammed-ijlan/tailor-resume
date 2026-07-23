@@ -19,7 +19,7 @@ import DocPreview from "@/components/DocPreview";
 import ProviderSelect from "@/components/ProviderSelect";
 import ResumeDocument from "@/components/ResumeDocument";
 import ScorePanel from "@/components/ScorePanel";
-import { resumeToPlainText, scoreResume } from "@/lib/ats";
+import { prettifyKeyword, resumeToPlainText, scoreResume } from "@/lib/ats";
 import { buildCoverLetterDocx, buildResumeDocx, downloadDocx } from "@/lib/docx";
 import {
   loadBaseResume,
@@ -61,6 +61,9 @@ export default function TailorApp() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorText, setEditorText] = useState("");
   const [editorError, setEditorError] = useState<string | null>(null);
+
+  // Skills the user asserted they have (added from the missing list this session).
+  const [addedSkills, setAddedSkills] = useState<string[]>([]);
 
   // Ask the server which backends have keys, so the picker only offers ones
   // that will actually run.
@@ -136,6 +139,37 @@ export default function TailorApp() {
       setLoading(false);
       setRegenerating(false);
     }
+  }
+
+  /**
+   * The honest path to a higher score: the user asserts they genuinely have a
+   * skill the posting wants, and it goes into their real base resume. The AI is
+   * still forbidden from inventing skills — but the user editing their own CV is
+   * not fabrication. After adding, they regenerate to pick the skill up.
+   */
+  function addSkillToBase(keyword: string) {
+    const display = prettifyKeyword(keyword);
+    // Functional update so adding several skills in quick succession each build
+    // on the latest resume instead of clobbering one another (each click would
+    // otherwise clone the same stale base).
+    setBaseResume((prev) => {
+      const next: Resume = structuredClone(prev);
+      let group = next.skills.find((g) => /additional|other/i.test(g.label));
+      if (!group) {
+        group = { label: "Additional Skills", value: "" };
+        next.skills.push(group);
+      }
+      const existing = group.value
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (!existing.some((s) => s.toLowerCase() === display.toLowerCase())) {
+        group.value = [...existing, display].join(", ");
+      }
+      saveBaseResume(next);
+      return next;
+    });
+    setAddedSkills((prev) => (prev.includes(keyword) ? prev : [...prev, keyword]));
   }
 
   function deleteVersion(id: string) {
@@ -516,8 +550,35 @@ export default function TailorApp() {
             )}
 
             {tab === "score" && active && (
-              <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
-                <ScorePanel score={active.score} before={baseScore} />
+              <div className="space-y-3 rounded-xl border border-border bg-surface p-5 shadow-sm">
+                <ScorePanel
+                  score={active.score}
+                  before={baseScore}
+                  onAddSkill={addSkillToBase}
+                  addedSkills={addedSkills}
+                />
+                {addedSkills.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-primary-soft px-3 py-2.5 text-sm text-primary ring-1 ring-primary/20">
+                    <span>
+                      Added {addedSkills.length} skill
+                      {addedSkills.length > 1 ? "s" : ""} to your base resume.
+                      Regenerate to apply.
+                    </span>
+                    <button
+                      onClick={() =>
+                        runTailor(active.jobDescription, selectedProvider, "regen")
+                      }
+                      disabled={regenerating}
+                      className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-primary-hover disabled:opacity-40"
+                    >
+                      <RefreshCw
+                        className={`h-4 w-4 ${regenerating ? "animate-spin" : ""}`}
+                        aria-hidden
+                      />
+                      Regenerate
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
