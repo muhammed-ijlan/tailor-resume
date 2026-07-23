@@ -10,7 +10,12 @@ import { tailorWithOpenAiCompatible } from "./openaiCompatible";
  * here, so a provider can never appear in the picker without being runnable.
  */
 
-export type ProviderId = "gemini" | "groq" | "openrouter" | "anthropic";
+export type ProviderId =
+  | "gemini"
+  | "groq"
+  | "cerebras"
+  | "openrouter"
+  | "anthropic";
 
 export type ProviderInfo = {
   id: ProviderId;
@@ -56,6 +61,21 @@ const DEFS: ProviderDef[] = [
       }),
   },
   {
+    id: "cerebras",
+    label: "Cerebras",
+    model: process.env.CEREBRAS_MODEL ?? "gpt-oss-120b",
+    free: true,
+    keyHint: "cloud.cerebras.ai — free, no card",
+    isConfigured: () => !!process.env.CEREBRAS_API_KEY,
+    run: (resume, jd) =>
+      tailorWithOpenAiCompatible(resume, jd, {
+        provider: "cerebras",
+        baseUrl: "https://api.cerebras.ai/v1/chat/completions",
+        apiKey: process.env.CEREBRAS_API_KEY!,
+        model: process.env.CEREBRAS_MODEL ?? "gpt-oss-120b",
+      }),
+  },
+  {
     id: "openrouter",
     label: "OpenRouter",
     model: process.env.OPENROUTER_MODEL ?? "meta-llama/llama-3.3-70b-instruct:free",
@@ -88,7 +108,13 @@ const DEFS: ProviderDef[] = [
 ];
 
 /** Free providers first, so auto-select never spends money when it needn't. */
-const ORDER: ProviderId[] = ["gemini", "groq", "openrouter", "anthropic"];
+const ORDER: ProviderId[] = [
+  "gemini",
+  "groq",
+  "cerebras",
+  "openrouter",
+  "anthropic",
+];
 
 export function listProviders(): ProviderInfo[] {
   return ORDER.map((id) => {

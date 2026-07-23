@@ -12,6 +12,7 @@ runs against your own AI key, so the only limit is that provider's free tier.
    | --- | --- | --- |
    | Google Gemini | <https://aistudio.google.com/apikey> | ~1,500 requests/day |
    | Groq | <https://console.groq.com/keys> | very fast |
+   | Cerebras | <https://cloud.cerebras.ai> | fastest |
    | OpenRouter | <https://openrouter.ai/keys> | rotating free models |
 
 2. Paste it into `.env.local` (one is enough; set several to switch between them):
@@ -19,6 +20,7 @@ runs against your own AI key, so the only limit is that provider's free tier.
    ```
    GEMINI_API_KEY=AIza...
    # GROQ_API_KEY=gsk_...
+   # CEREBRAS_API_KEY=csk-...
    # OPENROUTER_API_KEY=sk-or-...
    # ANTHROPIC_API_KEY=sk-ant-...   # paid, sharpest rewrites
    ```
