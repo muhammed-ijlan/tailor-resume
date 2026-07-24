@@ -1,14 +1,19 @@
-// Prisma schema — SQLite for zero external services. Swap the datasource to
-// Postgres/MySQL later (`provider`/`url`) without touching application code;
-// Prisma's query API is the same across connectors.
+// Prisma schema — Postgres (Neon). Was SQLite for local-only zero-config dev;
+// moved to Neon because Vercel's serverless functions have no persistent local
+// disk, so a SQLite file can't survive as the real production database once
+// deployed. `directUrl` is Neon's non-pooled connection, used only for
+// migrations — `url` is the pooled one the app queries through at runtime, so
+// many concurrent serverless invocations don't exhaust Postgres's connection
+// limit.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum Role {
