@@ -12,16 +12,30 @@ you (the admin) can see in full — not scattered across each visitor's browser.
 
 ### 1. Database
 
-SQLite, zero external services. Already migrated in this repo; on a fresh
-clone:
+Postgres via [Neon](https://neon.com) (free tier). On a fresh clone:
 
 ```bash
 npm install          # also runs `prisma generate` via postinstall
-npm run db:migrate    # creates prisma/dev.db and every table
+```
+
+Create a Neon project, then put both connection strings it gives you in
+`.env.local` and `.env`:
+
+```
+DATABASE_URL=""   # pooled connection ("-pooler" in the hostname) — app queries
+DIRECT_URL=""     # direct connection (no "-pooler") — used only for migrations
+```
+
+Then run:
+
+```bash
+npx prisma migrate dev --name init
 ```
 
 `npm run db:studio` opens Prisma's own data browser if you want to inspect
-rows directly.
+rows directly. (Was SQLite originally — moved to Neon because Vercel's
+serverless functions have no persistent local disk, so a SQLite file can't
+survive as the real production database.)
 
 ### 2. Google sign-in (required)
 
@@ -146,11 +160,15 @@ re-export any past tailoring.
 
 ## Cost
 
-Free on Gemini, Groq, Cerebras, and OpenRouter, within each provider's
-free-tier limits — shared across every user of the product, since the AI keys
-are configured once by the site owner, not per account. On Claude it's roughly
-6–10k input and 2–4k output tokens per run — about ₹12 — with the system
-prompt cached so repeat runs come in cheaper than the first.
+Free to use, unlimited, no subscription — that's a deliberate choice by the
+site owner right now, not a permanent guarantee baked into the product. The AI
+keys are configured once by the owner and shared across every user, so the
+real constraint is each provider's free-tier limit (Gemini, Groq, Cerebras,
+OpenRouter), not anything metered per account. If usage ever outgrows that, a
+cap or paid tier is a config change away, not a rebuild — nothing about the
+architecture assumes unlimited is permanent. On Claude it's roughly 6–10k input
+and 2–4k output tokens per run — about ₹12 — with the system prompt cached so
+repeat runs come in cheaper than the first.
 
 One caveat worth knowing: free API tiers generally reserve the right to train
 on inputs, and a CV contains real personal details. Use the paid Claude path
@@ -158,7 +176,10 @@ for anything where that matters.
 
 ## Deploying
 
-Swap `DATABASE_URL` for a real Postgres/MySQL connection string (no
-application code changes needed — Prisma's query API is identical across
-connectors), update the Google OAuth redirect URI to the real domain, and set
-`AUTH_TRUST_HOST=true` if running behind a reverse proxy.
+Already deployed on Vercel, database on Neon (see above). To redeploy
+elsewhere: set every env var from `.env.local` in the new host's dashboard —
+they're gitignored and never travel with the repo — and add that host's
+callback URL as a second authorized redirect URI in the same Google Cloud
+OAuth client (`/api/auth/callback/google` on the new domain). Auth.js
+auto-trusts the host on Vercel; set `AUTH_TRUST_HOST=true` explicitly if
+running behind a different reverse proxy.
