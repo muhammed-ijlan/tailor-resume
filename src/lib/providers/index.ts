@@ -1,3 +1,4 @@
+import { BRAND } from "../brand";
 import {
   PARSE_OUTPUT_SCHEMA,
   PARSE_SCHEMA_INSTRUCTION,
@@ -147,7 +148,7 @@ const DEFS: ProviderDef[] = [
           "meta-llama/llama-3.3-70b-instruct:free",
         extraHeaders: {
           "HTTP-Referer": "http://localhost:3000",
-          "X-Title": "CV Tailor",
+          "X-Title": BRAND.name,
         },
       }),
     parseResume: async (rawText) => {
@@ -160,7 +161,7 @@ const DEFS: ProviderDef[] = [
           "meta-llama/llama-3.3-70b-instruct:free",
         extraHeaders: {
           "HTTP-Referer": "http://localhost:3000",
-          "X-Title": "CV Tailor",
+          "X-Title": BRAND.name,
         },
       };
       const text = await callOpenAiCompatibleRaw(

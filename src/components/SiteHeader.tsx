@@ -1,5 +1,6 @@
 import { Sparkles } from "lucide-react";
 import UserMenu from "@/components/UserMenu";
+import { BRAND } from "@/lib/brand";
 
 /**
  * A Server Component, so it can render UserMenu's server-action sign-out form
@@ -20,8 +21,8 @@ export default function SiteHeader({
             <Sparkles className="h-4 w-4" aria-hidden />
           </span>
           <div className="leading-tight">
-            <p className="text-sm font-semibold text-text">CV Tailor</p>
-            <p className="text-xs text-text-muted">ATS resume optimiser</p>
+            <p className="text-sm font-semibold text-text">{BRAND.name}</p>
+            <p className="text-xs text-text-muted">{BRAND.tagline}</p>
           </div>
         </div>
         <UserMenu user={user} />
