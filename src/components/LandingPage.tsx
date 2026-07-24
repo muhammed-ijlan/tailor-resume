@@ -23,8 +23,8 @@ const FEATURES = [
   },
   {
     icon: Wand2,
-    title: "Free, unlimited, your choice of AI",
-    body: "Bring your own free AI key — Gemini, Groq, Cerebras — and tailor as many resumes as you want. No subscription, no daily cap.",
+    title: "Free and unlimited, for now",
+    body: "No subscription, no card, no per-day cap — tailor as many resumes as you like. Switch between AI models in one click if one's ever slow or overloaded.",
   },
 ];
 
