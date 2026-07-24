@@ -1,6 +1,9 @@
-# CV Tailor
+# Resumatic
 
-A multi-user product: users sign in with Google, tailor their CV to any job
+Live at [tailor-resume-beta.vercel.app](https://tailor-resume-beta.vercel.app) —
+built by [Muhammed Ijlan](https://ijlan.dev).
+
+A multi-user product: users sign in with Google, tailor their resume to any job
 description, and get a keyword-optimised resume, a real ATS score, and a cover
 letter. Everyone's account, resume, and tailoring history live in a database
 you (the admin) can see in full — not scattered across each visitor's browser.
