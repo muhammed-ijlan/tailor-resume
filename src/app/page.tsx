@@ -1,4 +1,4 @@
-import SignInScreen from "@/components/SignInScreen";
+import LandingPage from "@/components/LandingPage";
 import SiteHeader from "@/components/SiteHeader";
 import TailorApp from "@/components/TailorApp";
 import { getSession } from "@/lib/dal";
@@ -8,7 +8,7 @@ export default async function Page() {
   const session = await getSession();
 
   if (!session?.user) {
-    return <SignInScreen />;
+    return <LandingPage />;
   }
 
   const { user } = session;
