@@ -41,7 +41,7 @@ function sectionHeading(text: string, template: ResumeTemplate) {
     heading: HeadingLevel.HEADING_2,
     spacing: { before: template.compact ? 110 : 220, after: 90 },
     border: template.name === "Minimal" ? undefined : {
-      bottom: { style: BorderStyle.SINGLE, size: 6, color: "BFBFBF", space: 2 },
+      bottom: { style: BorderStyle.SINGLE, size: 6, color: template.name === "LaTeX Serif" ? "444444" : "BFBFBF", space: 2 },
     },
     children: [
       new TextRun({
@@ -80,6 +80,7 @@ function bullet(text: string) {
 }
 
 export function buildResumeDocx(resume: Resume, template: ResumeTemplate = resumeTemplates[0]): Document {
+  const serif = template.name === "LaTeX Serif";
   const alignment = template.centered ? AlignmentType.CENTER : AlignmentType.LEFT;
   const children: Paragraph[] = [];
 
@@ -88,7 +89,7 @@ export function buildResumeDocx(resume: Resume, template: ResumeTemplate = resum
       alignment,
       spacing: { after: 20 },
       children: [
-        new TextRun({ text: resume.name, bold: true, size: 32 }),
+        new TextRun({ text: resume.name, bold: true, size: serif ? 40 : 32 }),
       ],
     }),
     new Paragraph({
@@ -124,8 +125,9 @@ export function buildResumeDocx(resume: Resume, template: ResumeTemplate = resum
     children.push(new Paragraph({ spacing: { after: 80 }, children: runs(resume.summary) }));
   }
 
-  if (resume.skills.length > 0) {
-    children.push(sectionHeading("Skills", template));
+  function appendSkills() {
+    if (!resume.skills.length) return;
+    children.push(sectionHeading(serif ? "Technical Skills" : "Skills", template));
     for (const group of resume.skills) {
       children.push(
         new Paragraph({
@@ -139,8 +141,10 @@ export function buildResumeDocx(resume: Resume, template: ResumeTemplate = resum
     }
   }
 
+  if (!serif) appendSkills();
+
   if (resume.experience.length > 0) {
-    children.push(sectionHeading("Professional Experience", template));
+    children.push(sectionHeading(serif ? "Experience" : "Professional Experience", template));
     for (const entry of resume.experience) {
       children.push(
         entryHeader(
@@ -152,6 +156,8 @@ export function buildResumeDocx(resume: Resume, template: ResumeTemplate = resum
       entry.bullets.forEach((b) => children.push(bullet(b)));
     }
   }
+
+  if (serif) appendSkills();
 
   if (resume.projects.length > 0) {
     children.push(sectionHeading("Projects", template));

@@ -173,3 +173,39 @@ body {
   text-align: right;
   overflow-wrap: anywhere;
 }
+
+.resume-print-root[data-template="LaTeX Serif"] {
+  padding: 38px 48px;
+  font-size: 14px;
+}
+
+.resume-print-root[data-template="LaTeX Serif"] h1 {
+  font-size: 29px;
+  line-height: 1.08;
+  letter-spacing: -.025em;
+}
+
+.resume-print-root[data-template="LaTeX Serif"] h2 {
+  font-size: 16px;
+  line-height: 1.3;
+  break-after: avoid;
+}
+
+.resume-print-root[data-template="LaTeX Serif"] > div:first-child {
+  column-gap: 20px;
+  align-items: start;
+  grid-template-rows: auto 1fr;
+}
+
+.resume-print-root[data-template="LaTeX Serif"] > div:first-child > p:last-child > span {
+  display: block;
+}
+
+.resume-print-root[data-template="LaTeX Serif"] .break-inside-avoid p.font-bold > span,
+.resume-print-root[data-template="LaTeX Serif"] .break-inside-avoid p.text-neutral-600 {
+  font-style: italic;
+}
+
+.resume-print-root[data-template="LaTeX Serif"] li::marker {
+  content: "–  ";
+}

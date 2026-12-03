@@ -55,9 +55,10 @@ function EntryHeader({
 }
 
 export default function ResumeDocument({ resume, template = resumeTemplates[0] }: { resume: Resume; template?: ResumeTemplate }) {
+  const serif = template.name === "LaTeX Serif";
   const { contact } = resume;
   const contactBits: ReactNode[] = [
-    <span key="email">{contact.email}</span>,
+    contact.email ? <span key="email">{contact.email}</span> : null,
     contact.phone ? <span key="phone">{contact.phone}</span> : null,
     contact.location ? <span key="loc">{contact.location}</span> : null,
     ...contact.links.map((link) => (
@@ -68,10 +69,25 @@ export default function ResumeDocument({ resume, template = resumeTemplates[0] }
         rel="noopener noreferrer"
         className="underline underline-offset-2"
       >
-        {link.label}
+        {serif ? link.url.replace(/^https?:\/\//i, "") : link.label}
       </a>
     )),
   ].filter(Boolean);
+
+  const skills = resume.skills.length > 0 ? (
+        <>
+          <SectionHeading>{serif ? "Technical Skills" : "Skills"}</SectionHeading>
+          {resume.skills.map((group, i) => (
+            <p
+              key={group.label}
+              className={i === resume.skills.length - 1 ? "mb-5" : "mb-1"}
+            >
+              <span className="font-semibold">{group.label}: </span>
+              <RichText text={group.value} />
+            </p>
+          ))}
+        </>
+      ) : null;
 
   return (
     <div
@@ -87,7 +103,7 @@ export default function ResumeDocument({ resume, template = resumeTemplates[0] }
         <p className="mt-1.5 text-[12px] text-neutral-600">
           {contactBits.map((bit, i) => (
             <span key={i}>
-              {i > 0 ? "  |  " : ""}
+              {!serif && i > 0 ? "  |  " : ""}
               {bit}
             </span>
           ))}
@@ -103,24 +119,11 @@ export default function ResumeDocument({ resume, template = resumeTemplates[0] }
         </>
       ) : null}
 
-      {resume.skills.length > 0 ? (
-        <>
-          <SectionHeading>Skills</SectionHeading>
-          {resume.skills.map((group, i) => (
-            <p
-              key={group.label}
-              className={i === resume.skills.length - 1 ? "mb-5" : "mb-1"}
-            >
-              <span className="font-semibold">{group.label}: </span>
-              <RichText text={group.value} />
-            </p>
-          ))}
-        </>
-      ) : null}
+      {!serif && skills}
 
       {resume.experience.length > 0 ? (
         <>
-          <SectionHeading>Professional Experience</SectionHeading>
+          <SectionHeading>{serif ? "Experience" : "Professional Experience"}</SectionHeading>
           {resume.experience.map((entry, i) => (
             <div
               key={`${entry.company}-${i}`}
@@ -144,6 +147,8 @@ export default function ResumeDocument({ resume, template = resumeTemplates[0] }
           ))}
         </>
       ) : null}
+
+      {serif && skills}
 
       {resume.projects.length > 0 ? (
         <>
