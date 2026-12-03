@@ -160,7 +160,7 @@ body {
 }
 
 .resume-print-root[data-template="LaTeX Serif"] {
-  padding: 24px 32px;
+  padding: 0.625in;
   font-size: 14px;
 }
 

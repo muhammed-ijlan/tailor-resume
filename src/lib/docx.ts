@@ -81,6 +81,7 @@ function bullet(text: string) {
 
 export function buildResumeDocx(resume: Resume, template: ResumeTemplate = resumeTemplates[0]): Document {
   const serif = template.name === "LaTeX Serif";
+  const margin = serif ? 900 : 864; // Twips (1/1440 inch).
   const alignment = template.centered ? AlignmentType.CENTER : AlignmentType.LEFT;
   const children: Paragraph[] = [];
 
@@ -213,7 +214,7 @@ export function buildResumeDocx(resume: Resume, template: ResumeTemplate = resum
           page: {
             // A4 with ~0.6in margins, in twips.
             size: { width: 11906, height: 16838 },
-            margin: { top: 864, right: 864, bottom: 864, left: 864 },
+            margin: { top: margin, right: margin, bottom: margin, left: margin },
           },
         },
         children,
