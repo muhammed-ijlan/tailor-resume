@@ -95,12 +95,12 @@ export default function ResumeDocument({ resume, template = resumeTemplates[0] }
       data-template={template.name}
       style={{ width: 794, fontFamily: template.font + ", " + template.fallback, lineHeight: template.compact ? 1.25 : undefined }}
     >
-      <div className={template.centered ? "mb-5 text-center" : "mb-5 text-left"}>
+      <div className={template.centered ? "resume-heading mb-5 text-center" : "resume-heading mb-5 text-left"}>
         <h1 className="text-2xl font-bold tracking-tight">{resume.name}</h1>
         <p className="mt-0.5 text-[14px] font-bold text-neutral-700">
           {resume.title}
         </p>
-        <p className="mt-1.5 text-[12px] text-neutral-600">
+        <p className="resume-contact mt-1.5 text-[12px] text-neutral-600">
           {contactBits.map((bit, i) => (
             <span key={i}>
               {!serif && i > 0 ? "  |  " : ""}
