@@ -21,6 +21,7 @@ export function pdfDocument(
   resume: Resume,
   template: ResumeTemplate,
   letter?: string,
+  scale = 1,
 ): TDocumentDefinitions {
   const serif = letter === undefined && template.name === "LaTeX Serif";
   const centered = letter === undefined && template.centered;
@@ -31,7 +32,7 @@ export function pdfDocument(
     content.push({
       text: text.toUpperCase(),
       bold: true,
-      fontSize: 11,
+      fontSize: 11 * scale,
       margin: [0, compact ? 6 : 10, 0, 2],
       headlineLevel: 1,
     });
@@ -66,7 +67,7 @@ export function pdfDocument(
           width: "auto",
           text: meta,
           alignment: "right",
-          fontSize: 9,
+          fontSize: 9 * scale,
           italics: serif,
         },
       ],
@@ -120,7 +121,7 @@ export function pdfDocument(
       index ? [{ text: "  |  " }, item] : [item],
     ),
     alignment,
-    fontSize: 9,
+    fontSize: 9 * scale,
     margin: [0, 2, 0, 4],
   });
   if (letter !== undefined) {
@@ -147,7 +148,11 @@ export function pdfDocument(
     for (const project of resume.projects) {
       entry(project.name, "", "");
       if (project.stack)
-        content.push({ text: project.stack, italics: true, fontSize: 9 });
+        content.push({
+          text: project.stack,
+          italics: true,
+          fontSize: 9 * scale,
+        });
       bullets(project.bullets);
     }
     if (resume.education.length) heading("Education");
@@ -169,11 +174,12 @@ export function pdfDocument(
     pageMargins: margin,
     info: { title: resume.name },
     defaultStyle: {
-      font:
-        letter === undefined && template.fallback === "serif"
+      font: serif
+        ? "LatinModern"
+        : letter === undefined && template.fallback === "serif"
           ? "Tinos"
           : "Roboto",
-      fontSize: 10.5,
+      fontSize: 10.5 * scale,
       lineHeight: compact ? 1.05 : 1.15,
     },
     pageBreakBefore: (node, following) =>
@@ -182,19 +188,94 @@ export function pdfDocument(
   };
 }
 
+type PdfEngine = typeof import("pdfmake/build/pdfmake");
+
+export async function fittedSerifPdf(
+  resume: Resume,
+  template: ResumeTemplate,
+  engine: PdfEngine,
+) {
+  const render = async (scale: number) => {
+    const definition = pdfDocument(resume, template, undefined, scale);
+    let pages = 1;
+    const keepHeading = definition.pageBreakBefore!;
+    definition.pageBreakBefore = (node, following) => {
+      pages = Math.max(pages, node.pages);
+      return keepHeading(node, following);
+    };
+    const blob = await engine.createPdf(definition).getBlob();
+    return { blob, pages, scale };
+  };
+  // Choose the largest readable setting that fits inside the fixed A4 margins.
+  let low = 0.76;
+  let high = 1.4;
+  const largest = await render(high);
+  if (largest.pages === 1) return largest.blob;
+  let best = await render(low);
+  if (best.pages > 1) return best.blob;
+  for (let i = 0; i < 5; i++) {
+    const trial = await render((low + high) / 2);
+    if (trial.pages === 1) {
+      low = trial.scale;
+      best = trial;
+    } else {
+      high = trial.scale;
+    }
+  }
+  return best.blob;
+}
+
+const serifPdfs = new WeakMap<Resume, Promise<Blob>>();
+
+export function serifPdf(resume: Resume, template: ResumeTemplate) {
+  const cached = serifPdfs.get(resume);
+  if (cached) return cached;
+  const result = (async () => {
+    const { default: engine } = await import("pdfmake/build/pdfmake");
+    const font = (style: string) =>
+      new URL(
+        "/fonts/latin-modern/lmroman10-" + style + ".otf",
+        window.location.origin,
+      ).href;
+    engine.addFonts({
+      LatinModern: {
+        normal: font("regular"),
+        bold: font("bold"),
+        italics: font("italic"),
+        bolditalics: font("bolditalic"),
+      },
+    });
+    return fittedSerifPdf(resume, template, engine);
+  })();
+  serifPdfs.set(resume, result);
+  result.catch(() => serifPdfs.delete(resume));
+  return result;
+}
+
 export async function downloadPdf(
   resume: Resume,
   template: ResumeTemplate,
   filename: string,
   letter?: string,
 ) {
+  if (letter === undefined && template.name === "LaTeX Serif") {
+    const url = URL.createObjectURL(await serifPdf(resume, template));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return;
+  }
   const { default: pdfMake } = await import("pdfmake/build/pdfmake");
   const definition = pdfDocument(resume, template, letter);
   if (definition.defaultStyle?.font === "Tinos") {
     const font = (style: string) =>
       new URL("/fonts/tinos/Tinos-" + style + ".ttf", window.location.origin)
         .href;
-    pdfMake.setFonts({
+    pdfMake.addFonts({
       Tinos: {
         normal: font("Regular"),
         bold: font("Bold"),
@@ -205,7 +286,7 @@ export async function downloadPdf(
   } else {
     const { default: bundledFonts } = await import("pdfmake/build/vfs_fonts");
     pdfMake.addVirtualFileSystem(bundledFonts);
-    pdfMake.setFonts({
+    pdfMake.addFonts({
       Roboto: {
         normal: "Roboto-Regular.ttf",
         bold: "Roboto-Medium.ttf",

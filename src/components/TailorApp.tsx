@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import CoverLetterDocument from "@/components/CoverLetterDocument";
 import { resumeTemplates, type ResumeTemplate } from "@/lib/resumeTemplates";
+import SerifPdfPreview from "@/components/SerifPdfPreview";
 import DocPreview from "@/components/DocPreview";
 import ProviderSelect from "@/components/ProviderSelect";
 import ResumeDocument from "@/components/ResumeDocument";
@@ -644,7 +645,13 @@ export default function TailorApp({
                   <span className="hidden sm:inline">{exportingPdf ? "Preparing…" : "PDF"}</span>
                 </button>
                 <button
-                  onClick={() => window.print()}
+                  onClick={() => {
+                    const frame = document.querySelector<HTMLIFrameElement>("#serif-pdf-preview");
+                    if (frame?.contentWindow) {
+                      try { frame.contentWindow.print(); }
+                      catch { window.open(frame.src.split("#")[0], "_blank", "noopener"); }
+                    } else window.print();
+                  }}
                   aria-label="Print"
                   className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium text-text shadow-sm transition hover:bg-surface-muted sm:min-h-0 sm:min-w-0 sm:justify-start sm:py-1.5"
                 >
@@ -731,7 +738,10 @@ export default function TailorApp({
                 </select>
               </label>
             )}
-            {tab === "resume" && (
+            {tab === "resume" && template.name === "LaTeX Serif" && (
+              <SerifPdfPreview resume={shownResume} template={template} />
+            )}
+            {tab === "resume" && template.name !== "LaTeX Serif" && (
               <DocPreview>
                 <ResumeDocument template={template} resume={shownResume} />
               </DocPreview>
