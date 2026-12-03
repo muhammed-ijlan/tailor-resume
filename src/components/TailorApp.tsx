@@ -16,6 +16,7 @@ import {
   Upload,
 } from "lucide-react";
 import CoverLetterDocument from "@/components/CoverLetterDocument";
+import { resumeTemplates, type ResumeTemplate } from "@/lib/resumeTemplates";
 import DocPreview from "@/components/DocPreview";
 import ProviderSelect from "@/components/ProviderSelect";
 import ResumeDocument from "@/components/ResumeDocument";
@@ -45,6 +46,7 @@ export default function TailorApp({
   initialResume: Resume;
   initialVersions: TailoredVersion[];
 }) {
+  const [template, setTemplate] = useState<ResumeTemplate>(resumeTemplates[0]);
   const [baseResume, setBaseResume] = useState<Resume>(initialResume);
   const [versions, setVersions] = useState<TailoredVersion[]>(initialVersions);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -672,7 +674,7 @@ export default function TailorApp({
                     downloadDocx(
                       tab === "cover" && active
                         ? buildCoverLetterDocx(shownResume, active.coverLetter)
-                        : buildResumeDocx(shownResume),
+                        : buildResumeDocx(shownResume, template),
                       `${slugify(shownResume.name)}-${
                         tab === "cover" ? "cover-letter" : "resume"
                       }.docx`,
@@ -738,8 +740,18 @@ export default function TailorApp({
             )}
 
             {tab === "resume" && (
+              <label className="flex items-center gap-3 text-sm font-medium">
+                Resume template
+                <select className="rounded-md border border-border bg-surface px-3 py-2"
+                  value={template.name}
+                  onChange={(event) => setTemplate(resumeTemplates.find(option => option.name === event.target.value) ?? resumeTemplates[0])}>
+                  {resumeTemplates.map(option => <option key={option.name}>{option.name}</option>)}
+                </select>
+              </label>
+            )}
+            {tab === "resume" && (
               <DocPreview>
-                <ResumeDocument resume={shownResume} />
+                <ResumeDocument template={template} resume={shownResume} />
               </DocPreview>
             )}
 
@@ -820,7 +832,7 @@ export default function TailorApp({
             coverLetter={active.coverLetter}
           />
         ) : (
-          <ResumeDocument resume={shownResume} />
+          <ResumeDocument template={template} resume={shownResume} />
         )}
       </div>
     </>

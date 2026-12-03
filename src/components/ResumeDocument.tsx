@@ -1,3 +1,4 @@
+import { resumeTemplates, type ResumeTemplate } from "@/lib/resumeTemplates";
 import type { ReactNode } from "react";
 import type { Resume } from "@/lib/types";
 
@@ -53,7 +54,7 @@ function EntryHeader({
   );
 }
 
-export default function ResumeDocument({ resume }: { resume: Resume }) {
+export default function ResumeDocument({ resume, template = resumeTemplates[0] }: { resume: Resume; template?: ResumeTemplate }) {
   const { contact } = resume;
   const contactBits: ReactNode[] = [
     <span key="email">{contact.email}</span>,
@@ -75,9 +76,10 @@ export default function ResumeDocument({ resume }: { resume: Resume }) {
   return (
     <div
       className="resume-print-root bg-white px-10 py-9 font-sans text-[13px] leading-relaxed text-neutral-900"
-      style={{ width: 794 }}
+      data-template={template.name}
+      style={{ width: 794, fontFamily: template.font + ", " + template.fallback, lineHeight: template.compact ? 1.25 : undefined }}
     >
-      <div className="mb-5 text-left">
+      <div className={template.centered ? "mb-5 text-center" : "mb-5 text-left"}>
         <h1 className="text-2xl font-bold tracking-tight">{resume.name}</h1>
         <p className="mt-0.5 text-[14px] font-bold text-neutral-700">
           {resume.title}

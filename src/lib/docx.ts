@@ -1,3 +1,4 @@
+import { resumeTemplates, type ResumeTemplate } from "./resumeTemplates";
 import {
   AlignmentType,
   BorderStyle,
@@ -29,25 +30,24 @@ function runs(text: string, opts: { size?: number; color?: string } = {}) {
       return new TextRun({
         text: bold ? part.slice(2, -2) : part,
         bold,
-        font: FONT,
         size,
         color: opts.color,
       });
     });
 }
 
-function sectionHeading(text: string) {
+function sectionHeading(text: string, template: ResumeTemplate) {
   return new Paragraph({
     heading: HeadingLevel.HEADING_2,
-    spacing: { before: 220, after: 90 },
-    border: {
+    spacing: { before: template.compact ? 110 : 220, after: 90 },
+    border: template.name === "Minimal" ? undefined : {
       bottom: { style: BorderStyle.SINGLE, size: 6, color: "BFBFBF", space: 2 },
     },
     children: [
       new TextRun({
-        text: text.toUpperCase(),
+        text: template.name === "LaTeX Serif" ? text : text.toUpperCase(),
+        smallCaps: template.name === "LaTeX Serif",
         bold: true,
-        font: FONT,
         size: 21,
         color: "333333",
         characterSpacing: 30,
@@ -62,11 +62,11 @@ function entryHeader(primary: string, secondary: string, meta: string) {
     tabStops: [{ type: TabStopType.RIGHT, position: 9360 }],
     spacing: { before: 120, after: 0 },
     children: [
-      new TextRun({ text: primary, bold: true, font: FONT, size: 21 }),
+      new TextRun({ text: primary, bold: true, size: 21 }),
       ...(secondary
-        ? [new TextRun({ text: `, ${secondary}`, font: FONT, size: 21 })]
+        ? [new TextRun({ text: `, ${secondary}`, size: 21 })]
         : []),
-      new TextRun({ text: "\t" + meta, font: FONT, size: 19, color: "595959" }),
+      new TextRun({ text: "\t" + meta, size: 19, color: "595959" }),
     ],
   });
 }
@@ -79,23 +79,27 @@ function bullet(text: string) {
   });
 }
 
-export function buildResumeDocx(resume: Resume): Document {
+export function buildResumeDocx(resume: Resume, template: ResumeTemplate = resumeTemplates[0]): Document {
+  const alignment = template.centered ? AlignmentType.CENTER : AlignmentType.LEFT;
   const children: Paragraph[] = [];
 
   children.push(
     new Paragraph({
+      alignment,
       spacing: { after: 20 },
       children: [
-        new TextRun({ text: resume.name, bold: true, font: FONT, size: 32 }),
+        new TextRun({ text: resume.name, bold: true, size: 32 }),
       ],
     }),
     new Paragraph({
+      alignment,
       spacing: { after: 40 },
       children: [
-        new TextRun({ text: resume.title, bold: true, font: FONT, size: 22, color: "404040" }),
+        new TextRun({ text: resume.title, bold: true, size: 22, color: "404040" }),
       ],
     }),
     new Paragraph({
+      alignment,
       spacing: { after: 160 },
       children: [
         new TextRun({
@@ -107,7 +111,7 @@ export function buildResumeDocx(resume: Resume): Document {
           ]
             .filter(Boolean)
             .join("  |  "),
-          font: FONT,
+
           size: 19,
           color: "595959",
         }),
@@ -116,18 +120,18 @@ export function buildResumeDocx(resume: Resume): Document {
   );
 
   if (resume.summary) {
-    children.push(sectionHeading("Professional Summary"));
+    children.push(sectionHeading("Professional Summary", template));
     children.push(new Paragraph({ spacing: { after: 80 }, children: runs(resume.summary) }));
   }
 
   if (resume.skills.length > 0) {
-    children.push(sectionHeading("Skills"));
+    children.push(sectionHeading("Skills", template));
     for (const group of resume.skills) {
       children.push(
         new Paragraph({
           spacing: { after: 40 },
           children: [
-            new TextRun({ text: `${group.label}: `, bold: true, font: FONT, size: 21 }),
+            new TextRun({ text: `${group.label}: `, bold: true, size: 21 }),
             ...runs(group.value),
           ],
         }),
@@ -136,7 +140,7 @@ export function buildResumeDocx(resume: Resume): Document {
   }
 
   if (resume.experience.length > 0) {
-    children.push(sectionHeading("Professional Experience"));
+    children.push(sectionHeading("Professional Experience", template));
     for (const entry of resume.experience) {
       children.push(
         entryHeader(
@@ -150,7 +154,7 @@ export function buildResumeDocx(resume: Resume): Document {
   }
 
   if (resume.projects.length > 0) {
-    children.push(sectionHeading("Projects"));
+    children.push(sectionHeading("Projects", template));
     for (const project of resume.projects) {
       children.push(entryHeader(project.name, "", project.stack ?? ""));
       project.bullets.forEach((b) => children.push(bullet(b)));
@@ -158,7 +162,7 @@ export function buildResumeDocx(resume: Resume): Document {
   }
 
   if (resume.education.length > 0) {
-    children.push(sectionHeading("Education"));
+    children.push(sectionHeading("Education", template));
     for (const entry of resume.education) {
       children.push(
         entryHeader(
@@ -171,18 +175,18 @@ export function buildResumeDocx(resume: Resume): Document {
   }
 
   if (resume.certifications.length > 0) {
-    children.push(sectionHeading("Certifications"));
+    children.push(sectionHeading("Certifications", template));
     for (const cert of resume.certifications) {
       children.push(
         new Paragraph({
           spacing: { after: 40 },
           children: [
-            new TextRun({ text: cert.name, bold: true, font: FONT, size: 21 }),
+            new TextRun({ text: cert.name, bold: true, size: 21 }),
             new TextRun({
               text: [cert.issuer, cert.date].filter(Boolean).join(" · ")
                 ? `, ${[cert.issuer, cert.date].filter(Boolean).join(" · ")}`
                 : "",
-              font: FONT,
+
               size: 21,
             }),
           ],
@@ -194,7 +198,7 @@ export function buildResumeDocx(resume: Resume): Document {
   return new Document({
     styles: {
       default: {
-        document: { run: { font: FONT, size: 21 } },
+        document: { run: { font: template.font, size: 21 } },
       },
     },
     sections: [

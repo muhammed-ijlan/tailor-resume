@@ -141,3 +141,35 @@ body {
     break-inside: avoid;
   }
 }
+
+.resume-print-root[data-template="LaTeX Serif"] h2 {
+  font-variant: small-caps;
+  text-transform: none;
+  letter-spacing: .025em;
+  border-color: currentColor;
+  padding-bottom: 0;
+}
+
+.resume-print-root[data-template="LaTeX Serif"] .mb-5,
+.resume-print-root[data-template="Compact"] .mb-5 {
+  margin-bottom: .65rem;
+}
+
+.resume-print-root[data-template="Minimal"] h2 {
+  border: 0;
+  letter-spacing: .12em;
+}
+
+.resume-print-root[data-template="LaTeX Serif"] > div:first-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 45%);
+  align-content: start;
+}
+
+.resume-print-root[data-template="LaTeX Serif"] > div:first-child > p:last-child {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  margin-top: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
