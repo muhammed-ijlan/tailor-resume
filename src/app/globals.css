@@ -80,7 +80,11 @@ body {
 @media print {
   @page {
     size: A4;
-    margin: 0;
+    margin: 0.5in;
+  }
+
+  body {
+    display: block !important;
   }
 
   html,
@@ -110,7 +114,7 @@ body {
     position: static !important;
     left: auto !important;
     top: auto !important;
-    width: 210mm !important;
+    width: auto !important;
     pointer-events: auto !important;
   }
 
@@ -123,10 +127,8 @@ body {
   }
 
   .resume-print-root {
-    width: 210mm !important;
-    /* Fit-to-one-page: JS measures the document and sets this so a dense CV
-       shrinks just enough to stay on a single page. Defaults to 1 (no shrink). */
-    zoom: var(--print-zoom, 1);
+    width: auto !important;
+    padding: 0 !important;
     box-shadow: none !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
@@ -137,8 +139,16 @@ body {
     margin-bottom: 0 !important;
   }
 
-  .break-inside-avoid {
+  .print-area .break-inside-avoid {
+    break-inside: auto;
+  }
+
+  .print-area li {
     break-inside: avoid;
+  }
+
+  .print-area div:has(> h2), .print-area div:has(+ ul) {
+    break-after: avoid;
   }
 }
 
@@ -160,7 +170,7 @@ body {
 }
 
 .resume-print-root[data-template="LaTeX Serif"] {
-  padding: 0.625in;
+  padding: 0.5in;
   font-size: 14px;
 }
 

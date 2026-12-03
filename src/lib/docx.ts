@@ -81,7 +81,7 @@ function bullet(text: string) {
 
 export function buildResumeDocx(resume: Resume, template: ResumeTemplate = resumeTemplates[0]): Document {
   const serif = template.name === "LaTeX Serif";
-  const margin = serif ? 900 : 864; // Twips (1/1440 inch).
+  const margin = serif ? 720 : 864; // Twips (1/1440 inch).
   const alignment = template.centered ? AlignmentType.CENTER : AlignmentType.LEFT;
   const children: Paragraph[] = [];
 
@@ -276,6 +276,8 @@ export async function downloadDocx(doc: Document, filename: string) {
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = filename;
+  document.body.appendChild(anchor);
   anchor.click();
-  URL.revokeObjectURL(url);
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

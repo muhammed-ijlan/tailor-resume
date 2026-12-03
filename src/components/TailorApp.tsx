@@ -26,7 +26,7 @@ import { buildCoverLetterDocx, buildResumeDocx, downloadDocx } from "@/lib/docx"
 import type { ProviderInfo, Resume, TailoredVersion } from "@/lib/types";
 
 type Tab = "resume" | "cover" | "score" | "changes";
-type PrintTarget = "resume" | "cover";
+
 
 function slugify(value: string) {
   return value.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "") || "resume";
@@ -60,8 +60,7 @@ export default function TailorApp({
   const [selectedProvider, setSelectedProvider] = useState<string>("");
 
   const [tab, setTab] = useState<Tab>("resume");
-  const [printTarget, setPrintTarget] = useState<PrintTarget>("resume");
-  const [pendingPrint, setPendingPrint] = useState<string | null>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorText, setEditorText] = useState("");
@@ -207,48 +206,21 @@ export default function TailorApp({
     await fetch(`/api/versions/${id}`, { method: "DELETE" }).catch(() => {});
   }
 
-  function startPrint(target: PrintTarget) {
-    const label = active
-      ? `${slugify(shownResume.name)}-${slugify(active.jobTitle)}`
-      : slugify(shownResume.name);
-    setPrintTarget(target);
-    // Browsers name the saved PDF after document.title, so borrow it.
-    setPendingPrint(`${label}-${target === "cover" ? "cover-letter" : "resume"}`);
-  }
-
-  // Let the print source re-render with the right document before firing.
-  useEffect(() => {
-    if (!pendingPrint) return;
-    const previousTitle = document.title;
-    document.title = pendingPrint;
-
-    // Fit-to-one-page: measure the off-screen print source and, if it's taller
-    // than an A4 page, set a zoom factor that shrinks it just enough to fit —
-    // so the exported PDF is always a single page, whatever the JD.
-    const A4_PX = 1122; // A4 height at 96dpi
-    const SAFETY = 6; // leave a hair so a sub-pixel rounding can't spill
-    const root = document.querySelector<HTMLElement>(".print-area .resume-print-root");
-    let zoom = 1;
-    if (root) {
-      const height = root.getBoundingClientRect().height;
-      if (height > A4_PX - SAFETY) {
-        // Floor the shrink so it never becomes unreadable; a CV that can't fit
-        // even at 0.6 genuinely has too much content for one page.
-        zoom = Math.max(0.6, (A4_PX - SAFETY) / height);
-      }
+  async function exportPdf() {
+    setExportingPdf(true);
+    setError(null);
+    try {
+      const { downloadPdf } = await import("@/lib/pdf");
+      const letter = tab === "cover" ? active?.coverLetter : undefined;
+      const filename = [shownResume.name, active?.jobTitle, letter === undefined ? "resume" : "cover-letter"]
+        .filter(Boolean).map(value => slugify(value!)).join("-");
+      await downloadPdf(shownResume, template, filename + ".pdf", letter);
+    } catch {
+      setError("The PDF could not be downloaded. Please try again.");
+    } finally {
+      setExportingPdf(false);
     }
-    document.documentElement.style.setProperty("--print-zoom", String(zoom));
-
-    // setTimeout rather than rAF: rAF is throttled in a backgrounded tab, and a
-    // print that silently never fires is worse than one frame of latency.
-    const timer = window.setTimeout(() => {
-      window.print();
-      document.title = previousTitle;
-      document.documentElement.style.removeProperty("--print-zoom");
-      setPendingPrint(null);
-    }, 50);
-    return () => window.clearTimeout(timer);
-  }, [pendingPrint]);
+  }
 
   function openEditor() {
     setImportOpen(false);
@@ -663,11 +635,21 @@ export default function TailorApp({
 
               <div className="flex gap-2">
                 <button
-                  onClick={() => startPrint(tab === "cover" ? "cover" : "resume")}
+                  onClick={exportPdf}
+                  disabled={exportingPdf}
+                  aria-label="Download PDF"
+                  className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium text-text shadow-sm transition hover:bg-surface-muted sm:min-h-0 sm:min-w-0 sm:justify-start sm:py-1.5"
+                >
+                  <FileDown className="h-4 w-4" aria-hidden />
+                  <span className="hidden sm:inline">{exportingPdf ? "Preparing…" : "PDF"}</span>
+                </button>
+                <button
+                  onClick={() => window.print()}
+                  aria-label="Print"
                   className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium text-text shadow-sm transition hover:bg-surface-muted sm:min-h-0 sm:min-w-0 sm:justify-start sm:py-1.5"
                 >
                   <Printer className="h-4 w-4" aria-hidden />
-                  <span className="hidden sm:inline">PDF</span>
+                  <span className="hidden sm:inline">Print</span>
                 </button>
                 <button
                   onClick={() =>
@@ -826,7 +808,7 @@ export default function TailorApp({
         origin and hides everything else.
       */}
       <div className="print-area pointer-events-none fixed -left-[20000px] top-0">
-        {printTarget === "cover" && active ? (
+        {tab === "cover" && active ? (
           <CoverLetterDocument
             resume={shownResume}
             coverLetter={active.coverLetter}
